@@ -78,7 +78,8 @@ function chartStepForDeviation(maxDeviation){
   return factor * magnitude;
 }
 
-function bindChartPreview(svg, days, showDay, selectDay, restoreSelection){
+// edgeShare widens the hover area by half a bar on each side of the bar graph.
+function bindChartPreview(svg, days, showDay, selectDay, restoreSelection, edgeShare = 0){
   const plot = svg.querySelector('.chart-plot');
   let press = null;
   let suppressClick = false;
@@ -87,7 +88,8 @@ function bindChartPreview(svg, days, showDay, selectDay, restoreSelection){
     // The SVG can be letterboxed. Measure the plot itself in screen coordinates.
     const bounds = plot.getBoundingClientRect();
     if(!bounds.width) return null;
-    if(!dragging && (event.clientX < bounds.left || event.clientX > bounds.right ||
+    const edge = bounds.width * edgeShare;
+    if(!dragging && (event.clientX < bounds.left - edge || event.clientX > bounds.right + edge ||
        event.clientY < bounds.top || event.clientY > bounds.bottom)) return null;
     const fraction = Math.max(0, Math.min(1, (event.clientX - bounds.left) / bounds.width));
     return Math.round(fraction * (days.length - 1));
@@ -190,8 +192,14 @@ export function renderHistory(ledger = summarizeLedger()){
   const yMin = ledgerState.dailyBase - step * 2;
   const yMax = ledgerState.dailyBase + step * 2;
 
-  const W = 360, H = 210, left = 38, right = 8, top = 9, bottom = 25;
-  const plotW = W - left - right;
+  const W = 360, H = 210, gridLeft = 38, right = 8, top = 9, bottom = 25;
+  const gridRight = W - right;
+  // Short ranges draw one bar per day. Points move in by half a bar so the end bars fit.
+  const showBars = ledgerState.historyRangeDays !== 'all' && Number(ledgerState.historyRangeDays) <= 30;
+  const slot = (gridRight - gridLeft) / days.length;
+  const inset = showBars && days.length > 1 ? slot / 2 : 0;
+  const left = gridLeft + inset;
+  const plotW = gridRight - inset - left;
   const plotH = H - top - bottom;
   const xFor = i => days.length === 1 ? left + plotW / 2 : left + (i / (days.length - 1)) * plotW;
   const yFor = value => top + ((yMax - value) / (yMax - yMin)) * plotH;
@@ -233,8 +241,8 @@ export function renderHistory(ledger = summarizeLedger()){
   const pauseBands = pauseIntervals.filter(range => range.start <= lastDay && range.end >= firstDay).map(range => {
     const start = laterDateKey(range.start, firstDay);
     const end = range.end < lastDay ? range.end : lastDay;
-    const x = Math.max(left, xFor(calendarDaysInclusive(firstDay, start) - 1) - halfDayWidth);
-    const edge = Math.min(left + plotW, xFor(calendarDaysInclusive(firstDay, end) - 1) + halfDayWidth);
+    const x = Math.max(gridLeft, xFor(calendarDaysInclusive(firstDay, start) - 1) - halfDayWidth);
+    const edge = Math.min(gridRight, xFor(calendarDaysInclusive(firstDay, end) - 1) + halfDayWidth);
     return `<rect class="chart-paused" x="${x}" y="${top}" width="${edge - x}" height="${plotH}"></rect>`;
   }).join('');
   const scoreGapPath = pathAcrossUnknownGaps(scores);
@@ -244,8 +252,8 @@ export function renderHistory(ledger = summarizeLedger()){
   const yGrid = yTicks.map(value => {
     const y = yFor(value);
     const baseline = value === ledgerState.dailyBase;
-    return `<line class="${baseline ? 'chart-baseline' : 'chart-grid'}" x1="${left}" y1="${y}" x2="${W - right}" y2="${y}"></line>
-      <text class="chart-axis-label${baseline ? ' baseline' : ''}" x="${left - 5}" y="${y + 3}" text-anchor="end">${Math.round(value)}</text>`;
+    return `<line class="${baseline ? 'chart-baseline' : 'chart-grid'}" x1="${gridLeft}" y1="${y}" x2="${gridRight}" y2="${y}"></line>
+      <text class="chart-axis-label${baseline ? ' baseline' : ''}" x="${gridLeft - 5}" y="${y + 3}" text-anchor="end">${Math.round(value)}</text>`;
   }).join('');
 
   const xLabelCount = Math.min(5, days.length);
@@ -255,7 +263,7 @@ export function renderHistory(ledger = summarizeLedger()){
     const label = days.length > 180
       ? date.toLocaleDateString('en-US', { month:'short', year:'2-digit' })
       : date.toLocaleDateString('en-US', { month:'numeric', day:'numeric' });
-    return `<text class="chart-axis-label" x="${xFor(i)}" y="${H - 7}" text-anchor="${i === 0 ? 'start' : i === days.length - 1 ? 'end' : 'middle'}">${label}</text>`;
+    return `<text class="chart-axis-label" x="${xFor(i)}" y="${H - 7}" text-anchor="${showBars ? 'middle' : i === 0 ? 'start' : i === days.length - 1 ? 'end' : 'middle'}">${label}</text>`;
   }).join('');
 
   const markerIndexes = [];
@@ -275,8 +283,8 @@ export function renderHistory(ledger = summarizeLedger()){
     const success = ledgerState.dailyBase + (manualByDate[d] || 0) >= ledgerState.successThreshold;
     const dateLabel = new Date(d + 'T12:00:00').toLocaleDateString('en-US', { weekday:'short', month:'short', day:'numeric' });
     const x = xFor(i);
-    const leftBoundary = index > 0 ? (x + xFor(markerIndexes[index - 1])) / 2 : left;
-    const rightBoundary = index < markerIndexes.length - 1 ? (x + xFor(markerIndexes[index + 1])) / 2 : left + plotW;
+    const leftBoundary = index > 0 ? (x + xFor(markerIndexes[index - 1])) / 2 : gridLeft;
+    const rightBoundary = index < markerIndexes.length - 1 ? (x + xFor(markerIndexes[index + 1])) / 2 : gridRight;
     const hitStart = Math.max(x - halfHitWidth, leftBoundary);
     const hitEnd = Math.min(x + halfHitWidth, rightBoundary);
     const dayAction = `data-action="open-day" data-date="${d}"`;
@@ -285,12 +293,33 @@ export function renderHistory(ledger = summarizeLedger()){
       dot:tracked[i] ? `<circle class="chart-dot${success ? ' success' : ''}" cx="${x}" cy="${yFor(score)}" r="${days.length > 90 ? 2.2 : 3.2}" ${dayAction} aria-hidden="true"></circle>` : ''
     };
   });
+  const barWidth = Math.min(28, slot * .64);
+  const baseY = yFor(ledgerState.dailyBase);
+  const bars = !showBars ? '' : days.map((d, i) => {
+    if(!tracked[i]) return '';
+    const success = ledgerState.dailyBase + (manualByDate[d] || 0) >= ledgerState.successThreshold;
+    const y = yFor(scores[i]);
+    const height = Math.max(2, Math.abs(y - baseY));
+    const barTop = y === baseY ? baseY - 1 : Math.min(y, baseY);
+    return `<rect class="chart-bar${success ? ' success' : ''}" data-day="${i}" x="${xFor(i) - barWidth / 2}" y="${barTop}" width="${barWidth}" height="${height}" rx="${Math.min(3, barWidth / 3)}" aria-hidden="true"></rect>`;
+  }).join('');
+  // Bars cannot carry the dashed connector, so unknown days get a dashed mark on the baseline.
+  const firstTracked = tracked.indexOf(true), lastTracked = tracked.lastIndexOf(true);
+  const gapMarks = !showBars || !scoreGapPath ? '' : days.map((d, i) =>
+    tracked[i] || pauseOn(d) || i < firstTracked || i > lastTracked ? '' :
+      `<line class="chart-bar-gap" x1="${xFor(i) - barWidth / 2}" y1="${baseY}" x2="${xFor(i) + barWidth / 2}" y2="${baseY}"></line>`
+  ).join('');
   let selectedIndex = Math.max(0, days.indexOf(viewState.selectedHistoryDate));
-  el.innerHTML = `<svg class="line-chart" viewBox="0 0 ${W} ${H}" role="group" aria-label="Tracked daily score history since ${statsStartKey()}. Unknown days are omitted.">
+  el.innerHTML = `<div class="chart-selection-readout" role="status" aria-live="polite">
+    <span></span><strong class="mono"></strong>
+  </div>
+  <svg class="line-chart${showBars ? ' bars' : ''}" viewBox="0 0 ${W} ${H}" role="group" aria-label="Tracked daily score history since ${statsStartKey()}. Unknown days are omitted.">
     <rect class="chart-plot" x="${left}" y="${top}" width="${plotW}" height="${plotH}" fill="transparent"></rect>
     ${pauseBands}
     ${yGrid}
     ${xLabels}
+    ${bars}
+    ${gapMarks}
     <path class="chart-score-line" d="${pathForObserved(scores)}"></path>
     ${scoreGapPath ? `<path class="chart-score-gap" d="${scoreGapPath}"></path>` : ''}
     ${showAverage ? `<path class="chart-average-line" d="${pathForObserved(rolling)}"></path>` : ''}
@@ -300,11 +329,8 @@ export function renderHistory(ledger = summarizeLedger()){
     <circle class="chart-selected-dot" r="4.2" data-action="open-day" aria-hidden="true"></circle>
     ${markers.map(marker => marker.dot).join('')}
   </svg>
-  <div class="chart-selection-readout" role="status" aria-live="polite">
-    <span></span><strong class="mono"></strong>
-  </div>
   <div class="chart-legend">
-    <span class="legend-item"><span class="legend-swatch"></span>Daily score</span>
+    <span class="legend-item"><span class="legend-swatch${showBars ? ' bar' : ''}"></span>Daily score</span>
     ${showAverage ? `<span class="legend-item"><span class="legend-swatch average"></span>7 tracked-day moving average</span>` : ''}
     ${pauseBands ? '<span class="legend-item"><span class="legend-swatch paused"></span>Travel pause</span>' : ''}
     ${scoreGapPath ? `<span class="legend-item"><span class="legend-swatch gap"></span>Unknown gap</span>` : ''}
@@ -322,6 +348,8 @@ export function renderHistory(ledger = summarizeLedger()){
     if(i === shownIndex) return;
     shownIndex = i;
     const x = xFor(i);
+    svg.querySelector('.chart-bar.selected')?.classList.remove('selected');
+    svg.querySelector(`.chart-bar[data-day="${i}"]`)?.classList.add('selected');
     guide.setAttribute('x1', x);
     guide.setAttribute('x2', x);
     dot.setAttribute('visibility', tracked[i] ? 'visible' : 'hidden');
@@ -339,7 +367,7 @@ export function renderHistory(ledger = summarizeLedger()){
   bindChartPreview(svg, days, showDay, index => {
     selectedIndex = index;
     viewState.selectedHistoryDate = days[index];
-  }, () => showDay(selectedIndex));
+  }, () => showDay(selectedIndex), inset && inset / plotW);
 
   let successCount = 0, trackedCount = 0;
   days.forEach((d, i) => {

@@ -59,13 +59,15 @@
       </svg>
       <span class="brand-name">Tally</span>
       <span class="brand-date" id="dateLabel"></span>
+      <div class="baseline-tag">Baseline<button type="button" data-action="open-settings">change</button></div>
     </div>
 
     <div class="score-wrap">
-      <div class="baseline-tag">Baseline<button type="button" data-action="open-settings">change</button></div>
       <div class="score even tabular mono" id="scoreEl">100</div>
-      <div class="status-label even" id="statusEl">— EVEN TODAY</div>
-      <div class="success-tag" id="successTagEl">—</div>
+      <div class="score-side">
+        <div class="success-tag" id="successTagEl">—</div>
+        <div class="status-label even" id="statusEl">— EVEN TODAY</div>
+      </div>
       <div class="threshold-progress" aria-hidden="true"><span id="thresholdProgressEl"></span></div>
       <div class="alltime">Net since start: <span class="mono tabular" id="allTimeEl">0</span></div>
     </div>
@@ -74,6 +76,7 @@
   <main>
 
     <div class="view active" id="todayView" data-view="today">
+      <div class="today-column">
       <div class="ledger-navigator" aria-label="Choose the ledger day shown on this page">
         <button type="button" class="ledger-nav-button" id="todayPrevBtn" data-action="navigate-today" data-offset="-1" aria-label="Previous day">‹</button>
         <label class="ledger-date-control" for="todayDateInput">
@@ -84,7 +87,7 @@
         <button type="button" class="ledger-today-button" id="returnTodayBtn" data-action="return-today">Today</button>
       </div>
 
-      <section class="section">
+      <section class="section activity-card">
         <div class="section-head">
           <span class="section-title" id="activitySectionTitle">Today's activity</span>
           <button type="button" class="add-link" data-action="open-travel">Travel mode</button>
@@ -100,13 +103,18 @@
           <span class="section-actions">
             <label class="sr-only" for="habitSortSelect">Sort habits</label>
             <select class="sort-select" id="habitSortSelect" data-sort-kind="habit" aria-label="Sort habits"></select>
-            <button type="button" class="add-link section-link" data-action="open-task-section" data-kind="habit">+ Topic</button>
-            <button type="button" class="add-link" data-action="open-habit" data-type="good">+ Add credit</button>
-            <button type="button" class="add-link loss-tone" data-action="open-habit" data-type="bad">+ Add debit</button>
           </span>
         </div>
         <div id="habitList"></div>
+        <div class="list-actions">
+          <button type="button" class="add-link section-link" data-action="open-task-section" data-kind="habit">+ Topic</button>
+          <button type="button" class="add-link" data-action="open-habit" data-type="good">+ Add credit</button>
+          <button type="button" class="add-link loss-tone" data-action="open-habit" data-type="bad">+ Add debit</button>
+        </div>
       </section>
+      </div>
+
+      <div class="today-column">
 
       <section class="section">
         <div class="section-head">
@@ -114,11 +122,13 @@
           <span class="section-actions">
             <label class="sr-only" for="bonusSortSelect">Sort bonus entries</label>
             <select class="sort-select" id="bonusSortSelect" data-sort-kind="bonus" aria-label="Sort bonus entries"></select>
-            <button type="button" class="add-link section-link bonus-tone" data-action="open-task-section" data-kind="bonus">+ Section</button>
-            <button type="button" class="add-link bonus-tone" data-action="open-bonus">+ Add bonus</button>
           </span>
         </div>
         <div id="bonusList"></div>
+        <div class="list-actions">
+          <button type="button" class="add-link section-link bonus-tone" data-action="open-task-section" data-kind="bonus">+ Section</button>
+          <button type="button" class="add-link bonus-tone" data-action="open-bonus">+ Add bonus</button>
+        </div>
       </section>
 
       <section class="section">
@@ -138,6 +148,7 @@
         <div class="section-help">Awarded automatically at the next day-start time after reaching your target of successful tracked days in a row. Missed checks catch up when you reopen Tally. Untracked days pause the streak; a tracked day below your success threshold resets it. Changes recalculate past awards immediately.</div>
         <div id="milestoneList"></div>
       </section>
+      </div>
       <div class="sr-only" id="reorderStatus" aria-live="polite"></div>
     </div>
 
@@ -147,10 +158,14 @@
           <span class="insight-summary-main"><span class="insight-chevron" aria-hidden="true">›</span><span class="section-title">History</span></span>
           <span class="history-rate mono" id="historyRateEl"></span>
         </summary>
-        <div class="insight-body">
-          <button type="button" class="add-link" data-action="open-travel">Travel mode</button>
-          <div id="historyAverages"></div>
+        <div class="insight-body history-layout">
+          <div class="history-main">
           <div class="range-select" id="rangeSelect"></div>
+          <div class="history-chart-wrap" id="historyChartWrap">
+            <div class="history-chart" id="historyChart"></div>
+          </div>
+          </div>
+          <div class="history-side">
           <div class="date-jump">
             <div>
               <label for="historyDateInput">Open exact date</label>
@@ -159,8 +174,8 @@
             <button type="button" data-action="jump-date">Open day</button>
             <div class="date-jump-status" id="dateJumpStatus" role="status" aria-live="polite"></div>
           </div>
-          <div class="history-chart-wrap" id="historyChartWrap">
-            <div class="history-chart" id="historyChart"></div>
+          <div id="historyAverages"></div>
+          <button type="button" class="add-link" data-action="open-travel">Travel mode</button>
           </div>
         </div>
       </details>
@@ -259,9 +274,9 @@
 </div>
 
 <nav class="bottom-nav" aria-label="Primary">
-  <button type="button" class="nav-btn active" data-action="switch-view" data-view="today" aria-current="page"><span aria-hidden="true">✓</span>Today</button>
-  <button type="button" class="nav-btn" data-action="switch-view" data-view="insights"><span aria-hidden="true">↗</span>Insights</button>
-  <button type="button" class="nav-btn" data-action="switch-view" data-view="manage"><span aria-hidden="true">⚙</span>Data</button>
+  <button type="button" class="nav-btn active" data-action="switch-view" data-view="today" aria-current="page"><span aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/></svg></span>Today</button>
+  <button type="button" class="nav-btn" data-action="switch-view" data-view="insights"><span aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 19l5-7 4 3 7-10"/></svg></span>Insights</button>
+  <button type="button" class="nav-btn" data-action="switch-view" data-view="manage"><span aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg></span>Data</button>
 </nav>
 
 <!-- Habit modal -->
@@ -578,6 +593,6 @@
   </div>
 </div>
 
-<script src="/tally-v19.js" defer></script>
+<script src="/tally-v20.js" defer></script>
 </body>
 </html>
