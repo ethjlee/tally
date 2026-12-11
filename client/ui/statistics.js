@@ -15,17 +15,20 @@ export function renderStats(ledger){
   }
 
   const sinceLabel = new Date(s.startDate + 'T00:00:00').toLocaleDateString('en-US', { month:'long', day:'numeric', year:'numeric' });
-  const tile = ([value, label]) => `
+  const tile = ([value, label, note]) => `
     <div class="stat-tile">
       <div class="stat-value">${value}</div>
       <div class="stat-label">${label}</div>
+      ${note ? `<div class="stat-label">${note}</div>` : ''}
     </div>`;
 
   // The streak comes first because milestones are awarded from it, with the
   // countdown right under it. Success days are counts, not a percentage, so the
   // denominator is visible. How the days scored follows as one compact row.
   const streakTiles = [
-    [(s.currentStreak > 0 ? '🔥 ' : '') + s.currentStreak, `Success streak · best ${s.bestStreak}`],
+    // An unfinished day below the threshold holds the streak instead of ending it.
+    [(s.currentStreak > 0 ? '🔥 ' : '') + s.currentStreak, `Success streak · best ${s.bestStreak}`,
+      s.todayAtRisk ? `Today below ${ledgerState.successThreshold} so far` : ''],
     [`${s.successDays} / ${s.daysTracked}`, 'Success / tracked days'],
   ];
   const scoreTiles = [
@@ -60,7 +63,8 @@ function milestoneTile(s){
   const trip = s.pause && (s.pause.end
     ? `Travel mode through ${dayLabel(s.pause.end)} · progress is held`
     : 'Travel mode · progress is held until you resume');
-  const held = trip ? `<div class="stat-label">${trip}</div>` : '';
+  const atRisk = !trip && s.todayAtRisk && `Held until today reaches ${ledgerState.successThreshold} or closes`;
+  const held = trip || atRisk ? `<div class="stat-label">${trip || atRisk}</div>` : '';
   return `
     <div class="stat-tile wide">
       <div class="stat-value">${done ? 'Today' : `${next.remaining} to go`}</div>

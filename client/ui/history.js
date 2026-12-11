@@ -2,7 +2,7 @@ import { addDaysToKey, calendarDaysInclusive, laterDateKey } from "../ledger/cal
 import { isValidDateKey } from "../../shared/ledger-contract.ts";
 import { pauseIntervals, pauseOn, statsStartKey, todayKey } from "../ledger/days.js";
 import { historyStartKey, summarizeEarlier, summarizeLedger } from "../ledger/scoring.js";
-import { averageScoreWindow, successStreaks } from "../ledger/statistics.js";
+import { averageScoreWindow, settledLastTrackedDate, successStreaks } from "../ledger/statistics.js";
 import { ledgerState, viewState } from "../state.js";
 import { persistSettings } from "../storage/persistence.js";
 import { openDayActivity } from "./day.js";
@@ -98,7 +98,7 @@ function renderStreaks(ledger, earlier){
   const current = successStreaks(ledger);
   const streaks = [...successStreaks(earlier), ...current].filter(streak => streak.length >= 2);
   const statsStart = statsStartKey();
-  const lastTracked = ledger.dates[ledger.dates.length - 1];
+  const lastTracked = settledLastTrackedDate(ledger);
   // Best matches the Stats tab, which counts only streaks since the start date.
   const best = Math.max(0, ...current.map(streak => streak.length));
   document.getElementById('streakCount').textContent = streaks.length || '';

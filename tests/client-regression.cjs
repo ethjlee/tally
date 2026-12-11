@@ -551,6 +551,35 @@ function setLedger({ start, entries = [], completedDays = [], milestones = [], d
   window.renderStats(window.summarizeLedger());
   ok(window.document.getElementById('statsGrid').textContent.includes('Day 3 (+20) · earned when today closes'), 'Stats say a milestone lands when today closes');
 
+  // An unfinished day below the threshold is pending: it holds the streak instead of ending it.
+  setLedger({
+    start: d1,
+    entries: [credit('cd_a', d1, 1), credit('cd_b', d2, 2), credit('cd_c', d3, 3, -30, 'Debit', 'bad')],
+    milestones: [{ id: 'm_three', name: 'Three in a row', days: 3, points: 20, description: '' }]
+  });
+  stats = window.computeStats();
+  eq(stats.currentStreak, 2, 'A debit today does not end the streak while the day is in progress');
+  eq(stats.todayAtRisk, true, 'Stats flag a day that is below the threshold so far');
+  eq(stats.nextMilestone.remaining, 1, 'The countdown holds while today is pending');
+  eq(stats.successDays, 2, 'A pending day is not counted as a success');
+  window.renderStats(window.summarizeLedger());
+  const pendingText = window.document.getElementById('statsGrid').textContent;
+  ok(pendingText.includes('Today below 80 so far'), 'The streak tile says today is below the threshold so far');
+  ok(pendingText.includes('Held until today reaches 80 or closes'), 'The countdown says it is held until today settles');
+  window.eval('historyRangeDays = 7; selectedHistoryDate = null; showLatestHistory()');
+  ok(window.document.getElementById('streakList').textContent.includes('Current'), 'History still marks the held streak as current');
+  window.eval(`entries.push(${JSON.stringify(credit('cd_d', d3, 4, 20))})`);
+  stats = window.computeStats();
+  eq(stats.currentStreak, 3, 'Reaching the threshold later today extends the streak');
+  eq(stats.todayAtRisk, false, 'Today is no longer flagged once it reaches the threshold');
+  eq(stats.nextMilestone.remaining, 0, 'A milestone reached that way is pending until the day closes');
+
+  setLedger({
+    start: d1, threshold: 120,
+    entries: [credit('cd_a', d1, 1, 30), credit('cd_b', d2, 2, 30), credit('cd_c', d3, 3, 10)]
+  });
+  eq(window.computeStats().currentStreak, 2, 'Partial progress below a threshold above the base holds the streak');
+
   setLedger({
     start: d1,
     entries: [credit('cd_a', d1, 1), credit('cd_b', d2, 2)],
@@ -1218,7 +1247,8 @@ function setLedger({ start, entries = [], completedDays = [], milestones = [], d
   eq(window.computeStats().bestStreak, 3, 'Since-start stats use the same streaks');
   eq(window.computeStats().successDays, 5, 'Success days add up every run, not just the current one');
   ok(window.computeStats().daysTracked > window.computeStats().successDays, 'A missed day stays out of the success days but in the tracked days');
-  eq(window.computeStats().currentStreak, 0, 'A latest day below the threshold leaves no current streak');
+  eq(window.computeStats().currentStreak, 2, 'Today below the threshold is still in progress, so it holds the streak');
+  eq(window.computeStats().todayAtRisk, true, 'Stats flag that today is below the threshold so far');
   byId('streakList').querySelector(`[data-start="${dayBack(18)}"]`).click();
   eq(window.eval('historyRange'), 7, 'Opening a streak picks a range that fits it');
   ok(shownDays().includes(dayBack(18)) && shownDays().includes(dayBack(16)), 'The whole streak is in view');
@@ -1428,6 +1458,7 @@ function setLedger({ start, entries = [], completedDays = [], milestones = [], d
       { id: 'm5', name: 'Five', days: 5, points: 11, description: '' }
     ];
     let run = 0;
+    let heldRun = null;
     let best = 0;
     let successes = 0;
     let tracked = 0;
@@ -1452,9 +1483,12 @@ function setLedger({ start, entries = [], completedDays = [], milestones = [], d
         definitions.filter(item => item.days === run && date < today)
           .forEach(item => referenceAwards.push(`${item.id}:${date}`));
       } else {
+        // A failing today is still in progress: it holds the run until it closes.
+        if (date === today) heldRun = run;
         run = 0;
       }
     }
+    if (heldRun !== null) run = heldRun;
     setLedger({ start, entries: scenarioEntries, milestones: definitions });
     const actualAwards = window.deriveMilestoneEntries().map(item => `${item.milestoneId}:${item.date}`);
     const actualStats = window.computeStats();

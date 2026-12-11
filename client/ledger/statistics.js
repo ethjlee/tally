@@ -45,6 +45,19 @@ export function successStreaks({ manualByDate, byDate, dates }){
   return streaks;
 }
 
+// Today is still in progress. While it is below the success threshold it is
+// pending, not failed: it holds the streak through the last settled day until
+// it either reaches the threshold or closes below it.
+export function todayIsPending({ manualByDate, dates, end }){
+  return end === todayKey() && dates[dates.length - 1] === end &&
+    ledgerState.dailyBase + (manualByDate[end] || 0) < ledgerState.successThreshold;
+}
+// The latest tracked day that counts toward the current streak.
+export function settledLastTrackedDate(ledger){
+  const { dates } = ledger;
+  return dates[dates.length - (todayIsPending(ledger) ? 2 : 1)];
+}
+
 export function computeStats(ledger = summarizeLedger()){
   const { byDate, dates, end, bonusDates, milestoneAwards } = ledger;
   const daysTracked = dates.length;
@@ -57,9 +70,10 @@ export function computeStats(ledger = summarizeLedger()){
   const successCount = streaks.reduce((sum, streak) => sum + streak.length, 0);
   const bestStreak = Math.max(0, ...streaks.map(streak => streak.length));
   // Unknown days pause the streak until another tracked day advances or resets
-  // it, so the run through the most recent tracked day is the current one.
+  // it, so the run through the most recent settled tracked day is the current one.
   const latest = streaks[streaks.length - 1];
-  const currentStreak = latest?.end === dates[dates.length - 1] ? latest.length : 0;
+  const todayAtRisk = todayIsPending(ledger);
+  const currentStreak = latest && latest.end === settledLastTrackedDate(ledger) ? latest.length : 0;
   const successRate = Math.round((successCount / daysTracked) * 100);
 
   // A milestone pays out when a streak reaches its day count, and the award posts
@@ -144,7 +158,7 @@ export function computeStats(ledger = summarizeLedger()){
     worstDay: { date: worstDayDate, score: worstDayScore },
     medianScore,
     rewards,
-    nextMilestone, milestoneCount: ledgerState.milestones.length,
+    nextMilestone, milestoneCount: ledgerState.milestones.length, todayAtRisk,
     pause: activePause ? { end: activePause.end === OPEN_PAUSE_END ? null : activePause.end } : null,
     biggestGains, biggestDrains
   };
