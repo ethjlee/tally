@@ -489,6 +489,8 @@
   .stats-grid{ display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; }
   .stat-tile{ min-width:0; padding:10px; border-radius:10px; background:var(--ink); }
   .stat-tile.wide{ grid-column:span 2; }
+  .stat-progress{ margin-top:10px; height:5px; border-radius:999px; overflow:hidden; background:var(--line); }
+  .stat-progress > span{ display:block; height:100%; border-radius:inherit; background:var(--gain); }
   .stats-note{ grid-column:span 2; margin:0 0 2px; color:var(--muted); font-size:12px; }
   .stat-value{
     font-size:24px; font-weight:700; color:var(--ivory);
@@ -502,13 +504,15 @@
   .rank-collabels{ font-size:11px; color:var(--muted); }
   .rank-row{
     display:flex; align-items:center; gap:10px;
-    min-height:40px; border-top:1px solid var(--line-soft);
+    min-height:40px; padding:5px 0; border-top:1px solid var(--line-soft);
   }
   .rank-rank{ width:14px; flex:none; font-size:12px; font-weight:600; color:var(--muted); }
   .rank-name{
     flex:1; min-width:0; font-size:14px; color:var(--ivory);
     white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
   }
+  .rank-label{ display:block; overflow:hidden; text-overflow:ellipsis; }
+  .rank-days{ display:block; margin-top:1px; font-size:11px; color:var(--muted); }
   .rank-figures{ flex:none; display:flex; align-items:baseline; gap:14px; }
   .rank-count{ font-size:13px; color:var(--muted); min-width:16px; text-align:right; display:inline-block; }
   .rank-total{ font-size:14px; font-weight:700; min-width:46px; text-align:right; display:inline-block; }

@@ -507,6 +507,70 @@ function setLedger({ start, entries = [], completedDays = [], milestones = [], d
   });
   eq(window.computeStats().currentStreak, 1, 'A paused streak remains current through later unknown days');
 
+  // Milestone countdown: nearest milestone still ahead of the current streak.
+  const credit = (id, date, ts, points = 0, name = 'Credit', type = 'good') => ({ id, date, name, type, points, ts });
+  const d0 = window.addDaysToKey(today, -3);
+  setLedger({
+    start: d1,
+    entries: [credit('cd_a', d1, 1), credit('cd_b', d2, 2)],
+    milestones: [
+      { id: 'm_week', name: 'One week', days: 7, points: 50, description: '' },
+      { id: 'm_three', name: 'Three in a row "quoted"', days: 3, points: 20, description: '' }
+    ]
+  });
+  stats = window.computeStats();
+  eq(stats.nextMilestone.name, 'Three in a row "quoted"', 'Next milestone is the nearest one still ahead of the streak');
+  eq(stats.nextMilestone.remaining, 1, 'Milestone countdown counts the success days still needed');
+  eq(stats.milestoneCount, 2, 'Stats report how many milestones exist');
+  window.renderStats(window.summarizeLedger());
+  let milestoneText = window.document.getElementById('statsGrid').textContent;
+  ok(milestoneText.includes('1 to go') && milestoneText.includes('Next milestone · Three in a row "quoted" · day 3 (+20)'), 'Milestone tile shows the days to go and the reward');
+  ok(window.document.querySelector('#statsGrid [role=progressbar]').getAttribute('aria-label') === 'Success streak toward Three in a row "quoted"', 'Milestone progress names its target for screen readers');
+
+  setLedger({
+    start: d0,
+    entries: [credit('cd_a', d0, 1), credit('cd_b', d1, 2), credit('cd_c', d2, 3)],
+    milestones: [{ id: 'm_three', name: 'Three in a row', days: 3, points: 20, description: '' }]
+  });
+  stats = window.computeStats();
+  eq(stats.nextMilestone, null, 'A milestone the streak already earned on a closed day is not the next one');
+  window.renderStats(window.summarizeLedger());
+  ok(window.document.getElementById('statsGrid').textContent.includes('Every milestone reached on this streak'), 'Stats say when every milestone has been reached');
+
+  setLedger({
+    start: d1,
+    entries: [credit('cd_a', d1, 1), credit('cd_b', d2, 2), credit('cd_c', d3, 3)],
+    milestones: [{ id: 'm_three', name: 'Three in a row', days: 3, points: 20, description: '' }]
+  });
+  stats = window.computeStats();
+  eq(stats.nextMilestone.remaining, 0, 'A milestone reached today is still pending until the day closes');
+  window.renderStats(window.summarizeLedger());
+  ok(window.document.getElementById('statsGrid').textContent.includes('Earned when today closes'), 'Stats say a milestone lands when today closes');
+
+  setLedger({ start: d1, entries: [credit('cd_a', d1, 1)] });
+  stats = window.computeStats();
+  eq(stats.nextMilestone, null, 'No milestones means no next milestone');
+  window.renderStats(window.summarizeLedger());
+  ok(!window.document.getElementById('statsGrid').textContent.includes('milestone'), 'The milestone tile stays hidden when none are set up');
+
+  // Days logged: distinct days per name, not instances.
+  setLedger({
+    start: d1,
+    entries: [
+      credit('dl_a', d1, 1, 30, 'Workout'), credit('dl_b', d1, 2, 10, 'Workout'), credit('dl_c', d2, 3, 30, 'Workout'),
+      credit('dl_d', d2, 4, 5, 'Reading'), credit('dl_e', d1, 5, -10, 'Snack', 'bad')
+    ]
+  });
+  stats = window.computeStats();
+  const workout = stats.biggestGains.find(item => item.name === 'Workout');
+  eq(workout.count, 3, 'Contributor count still counts every instance');
+  eq(workout.days, 2, 'Contributor days count distinct days, not instances');
+  eq(stats.biggestGains.find(item => item.name === 'Reading').days, 1, 'A habit logged on one day reports one day');
+  eq(stats.biggestDrains[0].days, 1, 'Drains report the days they happened on');
+  window.renderStats(window.summarizeLedger());
+  const rankText = window.document.getElementById('topContributors').textContent;
+  ok(rankText.includes('2 of 2 days') && rankText.includes('1 of 2 days'), 'Contributor rows show days logged out of tracked days');
+
   setLedger({
     start: d1,
     entries: [

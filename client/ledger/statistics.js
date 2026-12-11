@@ -62,6 +62,18 @@ export function computeStats(ledger = summarizeLedger()){
   const currentStreak = latest?.end === dates[dates.length - 1] ? latest.length : 0;
   const successRate = Math.round((successCount / daysTracked) * 100);
 
+  // A milestone pays out when a streak reaches its day count, and the award posts
+  // once that day closes. A streak that reached one today is therefore still
+  // waiting on it: it stays the next milestone, with nothing left to do but finish
+  // the day. Milestones the streak already earned on a closed day are done.
+  const streakEndsToday = currentStreak > 0 && latest.end === end;
+  const upcoming = ledgerState.milestones
+    .filter(milestone => milestone.days > currentStreak || (milestone.days === currentStreak && streakEndsToday))
+    .sort((a, b) => a.days - b.days || a.name.localeCompare(b.name) || a.id.localeCompare(b.id))[0];
+  const nextMilestone = upcoming
+    ? { name:upcoming.name, days:upcoming.days, points:upcoming.points, current:currentStreak, remaining:upcoming.days - currentStreak }
+    : null;
+
   let bestDayScore = -Infinity, bestDayDate = dates[0];
   let worstDayScore = Infinity, worstDayDate = dates[0];
   let netTotal = 0;
@@ -82,35 +94,41 @@ export function computeStats(ledger = summarizeLedger()){
 
   const gains = new Map();
   const drains = new Map();
+  // `dates` collects the distinct days a name contributed on, so something logged
+  // three times in one day still counts as one day.
   function addContribution(totals, name, points, count = 1){
-    if(!totals.has(name)) totals.set(name, { name, points:0, count:0 });
+    if(!totals.has(name)) totals.set(name, { name, points:0, count:0, dates:new Set() });
     const total = totals.get(name);
     total.points += points;
     total.count += count;
+    return total;
   }
   const start = statsStartKey();
   for(const entry of ledgerState.entries){
     if(entry.date < start || entry.date > end || pauseOn(entry.date)) continue;
-    addContribution(entry.type === 'bad' ? drains : gains, entry.name, Number(entry.points) || 0);
+    addContribution(entry.type === 'bad' ? drains : gains, entry.name, Number(entry.points) || 0).dates.add(entry.date);
   }
   if(bonusDates.size){
     for(const bonus of ledgerState.dailyBonuses){
-      addContribution(gains, bonus.name, bonus.points * bonusDates.size, bonusDates.size);
+      const total = addContribution(gains, bonus.name, bonus.points * bonusDates.size, bonusDates.size);
+      for(const date of bonusDates) total.dates.add(date);
     }
   }
-  for(const earned of milestoneAwards.values()){
+  for(const [date, earned] of milestoneAwards){
     for(const milestone of earned){
-      addContribution(gains, milestone.name, milestone.points);
+      addContribution(gains, milestone.name, milestone.points).dates.add(date);
     }
   }
-  const biggestGains = [...gains.values()].sort((a, b) => b.points - a.points).slice(0, 3);
-  const biggestDrains = [...drains.values()].sort((a, b) => a.points - b.points).slice(0, 3);
+  const withDays = ({ name, points, count, dates }) => ({ name, points, count, days:dates.size });
+  const biggestGains = [...gains.values()].sort((a, b) => b.points - a.points).slice(0, 3).map(withDays);
+  const biggestDrains = [...drains.values()].sort((a, b) => a.points - b.points).slice(0, 3).map(withDays);
 
   return {
     daysTracked, successRate, successDays: successCount, startDate: statsStartKey(), currentStreak, bestStreak,
     bestDay: { date: bestDayDate, score: bestDayScore },
     worstDay: { date: worstDayDate, score: worstDayScore },
     netTotal, medianScore,
+    nextMilestone, milestoneCount: ledgerState.milestones.length,
     biggestGains, biggestDrains
   };
 }

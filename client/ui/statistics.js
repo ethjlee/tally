@@ -40,21 +40,44 @@ export function renderStats(ledger){
       <div class="stat-label">${label}</div>
     </div>`).join('');
 
-  el.innerHTML = html;
+  el.innerHTML = html + milestoneTile(s);
 
   document.getElementById('topContributors').innerHTML =
-    renderRankBlock('Biggest gains', s.biggestGains, 'gain') +
-    renderRankBlock('Biggest drains', s.biggestDrains, 'loss');
+    renderRankBlock('Biggest gains', s.biggestGains, 'gain', s.daysTracked) +
+    renderRankBlock('Biggest drains', s.biggestDrains, 'loss', s.daysTracked);
+}
+
+// How close the current success streak is to the next streak reward. Hidden when
+// no milestones are set up; a check mark once the streak has earned them all.
+function milestoneTile(s){
+  const next = s.nextMilestone;
+  if(!next){
+    return s.milestoneCount > 0
+      ? `<div class="stat-tile wide"><div class="stat-value">✓</div><div class="stat-label">Every milestone reached on this streak</div></div>`
+      : '';
+  }
+  const name = escapeHtml(next.name);
+  const done = next.remaining === 0;
+  const percent = Math.max(0, Math.min(100, Math.round(next.current / next.days * 100)));
+  return `
+    <div class="stat-tile wide">
+      <div class="stat-value">${done ? 'Today' : `${next.remaining} to go`}</div>
+      <div class="stat-label">${done ? `Earned when today closes · ${name} (+${next.points})` : `Next milestone · ${name} · day ${next.days} (+${next.points})`}</div>
+      <div class="stat-progress" role="progressbar" aria-label="Success streak toward ${name}" aria-valuemin="0" aria-valuemax="${next.days}" aria-valuenow="${next.current}"><span style="width:${percent}%"></span></div>
+    </div>`;
 }
 
 // Renders a top-3 ranked list for either gains or drains. Each row shows the plain
 // instance count (no "×") and the total points that habit/bonus is responsible for.
-function renderRankBlock(title, list, tone){
+function renderRankBlock(title, list, tone, daysTracked){
   if(!list || list.length === 0) return '';
   const rows = list.map((item, i) => `
     <div class="rank-row">
       <span class="rank-rank">${i + 1}</span>
-      <span class="rank-name">${escapeHtml(item.name)}</span>
+      <span class="rank-name">
+        <span class="rank-label">${escapeHtml(item.name)}</span>
+        <span class="rank-days">${item.days} of ${daysTracked} day${daysTracked === 1 ? '' : 's'}</span>
+      </span>
       <span class="rank-figures mono">
         <span class="rank-count">${item.count}</span>
         <span class="rank-total ${tone}-tone">${item.points > 0 ? '+' : ''}${item.points}</span>
