@@ -71,7 +71,7 @@ Set `BETTER_AUTH_URL=http://localhost:3000` for local development. Never commit 
 | `npm run dev` | Start local development |
 | `npm test` | Run server/security tests and the browser math/persistence/sync regression suite |
 | `npm run typecheck` | Run strict TypeScript checking |
-| `npm run build` | Make the production Next.js build |
+| `npm run build` | Make the production Next.js build; on Vercel production, also migrate the database |
 | `npm run check` | Typecheck, test, and build |
 
 ## Browser client
@@ -129,11 +129,14 @@ are included in complete JSON and CSV backups.
 
 ## Updating
 
-Run the full check and apply the migration against the intended database before
-deployment. This update adds the table that stores sync receipts.
+Vercel production builds apply the database migration after compiling, whether
+they start from a push to `main` or from `npx vercel deploy --prod`. If the
+migration fails, so does the build, and the previous release stays live. Preview
+and local builds leave the database alone. The previous release is still serving
+while the migration runs, so schema changes must keep it working. This relies on
+Vercel's system environment variables, which new projects expose by default.
 
 ```powershell
 npm run check
-npm run db:migrate
 npx vercel deploy --prod
 ```

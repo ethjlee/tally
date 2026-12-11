@@ -10,6 +10,7 @@
     "dev": "node scripts/build-client.mjs --dev",
     "prebuild": "node scripts/build-client.mjs",
     "build": "next build --webpack",
+    "postbuild": "node --import tsx scripts/migrate-on-deploy.mjs",
     "start": "next start",
     "typecheck": "tsc --noEmit",
     "pretest": "node scripts/build-client.mjs",

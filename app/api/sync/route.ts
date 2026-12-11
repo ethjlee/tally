@@ -4,6 +4,7 @@ import {
   readLimitedJson,
   sameOrigin
 } from "../../../lib/http";
+import { logServerError } from "../../../lib/log";
 import { requireSession } from "../../../lib/session";
 import { getCloudState, putCloudState } from "../../../lib/state-store";
 import { parseSnapshot, syncPutSchema } from "../../../lib/snapshot";
@@ -21,7 +22,8 @@ export async function GET(request: Request) {
     const state = await getCloudState(session.user.id);
     if (state.snapshot) parseSnapshot(state.snapshot);
     return privateJson(state, { headers: sessionHeaders });
-  } catch {
+  } catch (error) {
+    logServerError("Cloud read failed:", error);
     return privateJson({ error: "CLOUD_STATE_UNREADABLE" }, { status: 500, headers: sessionHeaders });
   }
 }
@@ -64,6 +66,7 @@ export async function PUT(request: Request) {
     if (error instanceof Error && error.message === "INVALID_JSON") {
       return json({ error: "INVALID_JSON" }, 400);
     }
+    logServerError("Cloud write failed:", error);
     return json({ error: "SYNC_FAILED" }, 500);
   }
 }
