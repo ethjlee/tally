@@ -1,10 +1,18 @@
-import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH, setupTokensMatch } from "../lib/credentials";
+import {
+  MAX_PASSWORD_LENGTH,
+  MIN_PASSWORD_LENGTH,
+  MIN_SETUP_TOKEN_LENGTH,
+  setupTokensMatch
+} from "../lib/credentials";
 import { stdin, stdout } from "node:process";
 import { config } from "dotenv";
 import { getPool } from "../lib/db";
 import { hashPassword } from "better-auth/crypto";
 
 config({ path: ".env.local", override: false, quiet: true });
+
+// Longer input is ignored rather than buffered; no valid answer is this long.
+const MAX_PROMPT_LENGTH = 512;
 
 function hiddenPrompt(label: string): Promise<string> {
   if (!stdin.isTTY || typeof stdin.setRawMode !== "function") {
@@ -37,7 +45,7 @@ function hiddenPrompt(label: string): Promise<string> {
         }
         if (character === "\u007f" || character === "\b") {
           value = value.slice(0, -1);
-        } else if (value.length < 512) {
+        } else if (value.length < MAX_PROMPT_LENGTH) {
           value += character;
         }
       }
@@ -48,7 +56,7 @@ function hiddenPrompt(label: string): Promise<string> {
 
 async function main() {
   const expectedToken = process.env.TALLY_SETUP_TOKEN?.trim();
-  if (!expectedToken || Buffer.byteLength(expectedToken, "utf8") < 32) {
+  if (!expectedToken || Buffer.byteLength(expectedToken, "utf8") < MIN_SETUP_TOKEN_LENGTH) {
     throw new Error("TALLY_SETUP_TOKEN is missing or too short in .env.local.");
   }
 
@@ -72,6 +80,7 @@ async function main() {
     if (users.rowCount !== 1) {
       throw new Error("Recovery requires exactly one owner account.");
     }
+    const [owner] = users.rows;
 
     const passwordHash = await hashPassword(password);
     const client = await pool.connect();
@@ -81,14 +90,12 @@ async function main() {
         `UPDATE "account"
             SET password = $1, "updatedAt" = NOW()
           WHERE "userId" = $2 AND "providerId" = 'credential'`,
-        [passwordHash, users.rows[0].id]
+        [passwordHash, owner.id]
       );
       if (update.rowCount !== 1) {
         throw new Error("The owner credential record was not found.");
       }
-      await client.query(`DELETE FROM "session" WHERE "userId" = $1`, [
-        users.rows[0].id
-      ]);
+      await client.query(`DELETE FROM "session" WHERE "userId" = $1`, [owner.id]);
       await client.query("COMMIT");
     } catch (error) {
       await client.query("ROLLBACK");
@@ -96,7 +103,7 @@ async function main() {
     } finally {
       client.release();
     }
-    console.log(`Password reset for ${users.rows[0].username || "the owner"}; all sessions were revoked.`);
+    console.log(`Password reset for ${owner.username || "the owner"}; all sessions were revoked.`);
   } finally {
     await pool.end();
   }

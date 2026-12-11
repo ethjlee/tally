@@ -10,8 +10,13 @@ import { username } from "better-auth/plugins";
 import { getPool } from "./db";
 import { authOrigin, requireStrongSecret } from "./env";
 
+const DAY_SECONDS = 60 * 60 * 24;
+// Sign-in attempts per IP each minute; other auth endpoints allow 60.
+const SIGN_IN_ATTEMPTS_PER_MINUTE = 5;
+
 function createTallyAuth(allowSignUp: boolean) {
   const origin = authOrigin();
+  const production = process.env.NODE_ENV === "production";
 
   return betterAuth({
     appName: "Tally",
@@ -27,8 +32,8 @@ function createTallyAuth(allowSignUp: boolean) {
       revokeSessionsOnPasswordReset: true
     },
     session: {
-      expiresIn: 60 * 60 * 24 * 30,
-      updateAge: 60 * 60 * 24
+      expiresIn: 30 * DAY_SECONDS,
+      updateAge: DAY_SECONDS
     },
     rateLimit: {
       enabled: true,
@@ -36,24 +41,18 @@ function createTallyAuth(allowSignUp: boolean) {
       window: 60,
       max: 60,
       customRules: {
-        "/sign-in/username": {
-          window: 60,
-          max: 5
-        },
-        "/sign-in/email": {
-          window: 60,
-          max: 5
-        }
+        "/sign-in/username": { window: 60, max: SIGN_IN_ATTEMPTS_PER_MINUTE },
+        "/sign-in/email": { window: 60, max: SIGN_IN_ATTEMPTS_PER_MINUTE }
       }
     },
     advanced: {
-      useSecureCookies: process.env.NODE_ENV === "production",
+      useSecureCookies: production,
       disableCSRFCheck: false,
       disableOriginCheck: false,
       cookiePrefix: "tally",
       defaultCookieAttributes: {
         httpOnly: true,
-        secure: process.env.NODE_ENV === "production",
+        secure: production,
         sameSite: "strict",
         path: "/"
       }

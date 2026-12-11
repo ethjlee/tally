@@ -30,11 +30,16 @@ const securityHeaders = [
   { key: "X-Robots-Tag", value: "noindex, nofollow, noarchive, nosnippet, noimageindex" }
 ];
 
+// Every shell release since v7 still requests the client by its versioned URL,
+// so each one is served the current build. Raise CURRENT_RELEASE with the shell.
+const FIRST_RELEASE = 7;
+const CURRENT_RELEASE = 35;
+
 const nextConfig: NextConfig = {
   poweredByHeader: false,
   reactStrictMode: true,
   async rewrites() {
-    const releases = [7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35];
+    const releases = Array.from({ length: CURRENT_RELEASE - FIRST_RELEASE + 1 }, (_, i) => FIRST_RELEASE + i);
     return [
       { source: "/tally.js", destination: "/assets/ledger.js" },
       ...releases.map(version => ({ source: `/tally-v${version}.js`, destination: "/assets/ledger.js" }))
