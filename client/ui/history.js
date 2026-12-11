@@ -167,7 +167,7 @@ function renderHistoryAverages(ledger){
   ];
   el.innerHTML = `<div class="metric-group-label">Current averages</div><div class="average-grid">${values.map(([window,label]) =>
     `<div class="average-tile"><div class="average-value mono">${window.average === null ? '—' : Math.round(window.average)}</div><div class="average-label">${label}</div><div class="average-coverage">${window.tracked}/${window.calendarDays} tracked</div></div>`
-  ).join('')}</div><div class="average-note">Unknown days are excluded. Each average uses only tracked days inside its calendar window, starting no earlier than ${new Date(statsStartKey() + 'T12:00:00').toLocaleDateString('en-US', { month:'short', day:'numeric', year:'numeric' })}.</div>`;
+  ).join('')}</div><div class="average-note">Unknown days are excluded. Each average uses only tracked days inside its window of counting days, which skips travel pauses and starts no earlier than ${new Date(statsStartKey() + 'T12:00:00').toLocaleDateString('en-US', { month:'short', day:'numeric', year:'numeric' })}.</div>`;
 }
 
 function chartStepForDeviation(maxDeviation){

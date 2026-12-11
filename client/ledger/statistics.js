@@ -1,10 +1,13 @@
-import { addDaysToKey, calendarDaysInclusive, laterDateKey } from "./calendar.js";
-import { countingDaysBetween, pauseOn, statsStartKey, todayKey } from "./days.js";
+import { addDaysToKey, calendarDaysInclusive } from "./calendar.js";
+import { countingDaysBetween, countingWindowStart, pauseOn, statsStartKey, todayKey } from "./days.js";
 import { summarizeLedger, trackedDateKeys } from "./scoring.js";
 import { ledgerState } from "../state.js";
 
+// Averages the tracked days among the last `dayCount` counting days. Paused
+// days do not count, so a trip never empties the window: a 7-day average during
+// a two-week pause still covers the 7 days before it.
 export function averageScoreWindow(dayCount, byDate, end = todayKey(), dates = trackedDateKeys(end)){
-  const start = laterDateKey(statsStartKey(), addDaysToKey(end, -(dayCount - 1)));
+  const start = countingWindowStart(dayCount, end, statsStartKey());
   const calendarDays = countingDaysBetween(start, end);
   const tracked = dates.filter(date => date >= start);
   if(tracked.length === 0) return { average:null, tracked:0, calendarDays };

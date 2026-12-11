@@ -124,6 +124,8 @@ Open **Travel mode** in Today to pause an inclusive range of ledger
 days. You can backdate a trip, schedule it ahead, or leave the end date blank.
 **Resume today** counts the current ledger day again. During a pause, Tally keeps
 your entries and skips those dates for points, streaks, statistics, and rewards.
+The 7-day and 30-day averages skip paused dates too, so during a long trip they
+still cover the last 7 or 30 days that counted before it.
 Editing or removing a pause recalculates history. Trips sync across devices and
 are included in complete JSON and CSV backups.
 

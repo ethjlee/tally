@@ -49,6 +49,18 @@ export function countingDaysBetween(start, end){
   }
   return count;
 }
+// First date of a window holding `count` counting days that ends on `end`.
+// Paused days are skipped instead of used up, so a window reaches back past a
+// trip of any length. It stops at `floor` when there are not enough days.
+export function countingWindowStart(count, end, floor){
+  let start = addDaysToKey(end, -(count - 1));
+  while(start > floor){
+    const missing = count - countingDaysBetween(start, end);
+    if(missing <= 0) return start;
+    start = addDaysToKey(start, -missing);
+  }
+  return floor;
+}
 export function consecutiveHabitDays(dates, lastDate){
   let length = 0;
   let date = lastDate;

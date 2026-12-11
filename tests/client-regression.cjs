@@ -440,6 +440,35 @@ function setLedger({ start, entries = [], completedDays = [], milestones = [], d
   eq(stats.daysTracked, 2, 'Stats count activity and explicit completion as tracked');
   eq(stats.successRate, 100, 'Success rate uses tracked days only');
 
+  // Paused days are skipped, not used up, so a long trip never empties an average.
+  const dayAt = offset => window.addDaysToKey(today, offset);
+  const preTripLog = [[-19, 200], [-17, 10], [-16, 20], [-15, 30], [-13, 50], [-12, 60], [-11, 70]];
+  setLedger({
+    start: dayAt(-20),
+    entries: preTripLog.map(([offset, points], i) => (
+      { id: `trip_avg_${i}`, date: dayAt(offset), name: 'Credit', type: 'good', points, ts: i + 1 }
+    ))
+  });
+  window.setTravelPauses([{ id: 'long_trip', start: dayAt(-10), end: null }]);
+  byDate = window.dailyTotalsByDate();
+  avg = window.averageScoreWindow(7, byDate);
+  eq(avg.tracked, 6, 'A pause longer than 7 days leaves the 7-day average on the 7 days before it');
+  eq(avg.average, 140, '7-day average ignores both the paused days and the older +200 day');
+  eq(avg.calendarDays, 7, '7-day average still covers seven counting days during a long pause');
+  avg = window.averageScoreWindow(30, byDate);
+  eq(avg.tracked, 7, '30-day average stops at the start date when a pause fills the rest');
+  eq(avg.calendarDays, 10, '30-day average counts only unpaused days since the start date');
+  window.renderHistory();
+  const sevenDayTile = window.document.querySelector('#historyAverages .average-tile');
+  eq(sevenDayTile.querySelector('.average-value').textContent, '140', 'History shows the 7-day average during a long pause');
+  eq(sevenDayTile.querySelector('.average-coverage').textContent, '6/7 tracked', 'History reports 7-day coverage during a long pause');
+
+  window.setTravelPauses([{ id: 'past_trip', start: dayAt(-10), end: dayAt(-3) }]);
+  avg = window.averageScoreWindow(7, window.dailyTotalsByDate());
+  eq(avg.tracked, 3, 'A window straddling a finished pause reaches back past it');
+  eq(avg.average, 160, 'Straddling window averages only the counted days on both sides');
+  eq(avg.calendarDays, 7, 'Straddling window holds a full seven counting days');
+
   setLedger({
     start: d1,
     entries: [
