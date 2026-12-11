@@ -13,12 +13,74 @@ function clearTaskDropIndicators(){
     element.classList.remove('drop-before','drop-after','drop-target');
   });
 }
-export function cleanupTaskDrag(){
-  if(!taskDragState) return;
-  taskDragState.row?.classList.remove('drag-source');
-  taskDragState.ghost?.remove();
+
+// Pointer bookkeeping shared by task and section drags, which start on a handle.
+function startPointerDrag(event, handle, fields){
+  event.preventDefault();
+  try{ handle.setPointerCapture(event.pointerId); }catch(e){}
+  return {
+    pointerId:event.pointerId,
+    startX:event.clientX,
+    startY:event.clientY,
+    active:false,
+    hasTarget:false,
+    ghost:null,
+    ...fields
+  };
+}
+// Follows the pointer. Returns false until it has moved far enough to count as a
+// drag; from then on keeps a floating label under it and clears the last drop marker.
+function advancePointerDrag(state, event, source, ghostLabel){
+  const distance = Math.hypot(event.clientX - state.startX, event.clientY - state.startY);
+  if(!state.active && distance < 4) return false;
+  if(!state.active){
+    state.active = true;
+    source.classList.add('drag-source');
+    document.body.classList.add('task-dragging');
+    const ghost = document.createElement('div');
+    ghost.className = 'task-drag-ghost';
+    ghost.textContent = ghostLabel();
+    document.body.appendChild(ghost);
+    state.ghost = ghost;
+  }
+  event.preventDefault();
+  state.ghost.style.left = `${event.clientX}px`;
+  state.ghost.style.top = `${event.clientY}px`;
+  clearTaskDropIndicators();
+  state.hasTarget = false;
+  return true;
+}
+// Marks where a drop at clientY lands among candidates (top to bottom) and returns
+// the id of the one it goes in front of, or null for after the last.
+function markDropPosition(candidates, clientY, idOf){
+  for(const candidate of candidates){
+    const rect = candidate.getBoundingClientRect();
+    if(clientY < rect.top + rect.height / 2){
+      candidate.classList.add('drop-before');
+      return idOf(candidate);
+    }
+  }
+  if(candidates.length) candidates[candidates.length - 1].classList.add('drop-after');
+  return null;
+}
+function autoScrollNearEdge(clientY){
+  if(typeof window.scrollBy !== 'function') return;
+  if(clientY < 72) window.scrollBy({ top:-10, behavior:'auto' });
+  else if(clientY > window.innerHeight - 88) window.scrollBy({ top:10, behavior:'auto' });
+}
+function clearDragVisuals(state, source){
+  source?.classList.remove('drag-source');
+  state.ghost?.remove();
   clearTaskDropIndicators();
   document.body.classList.remove('task-dragging');
+}
+function elementUnderPointer(event){
+  return document.elementFromPoint ? document.elementFromPoint(event.clientX, event.clientY) : null;
+}
+
+export function cleanupTaskDrag(){
+  if(!taskDragState) return;
+  clearDragVisuals(taskDragState, taskDragState.row);
   taskDragState = null;
 }
 export function beginTaskDrag(event, handle){
@@ -35,70 +97,25 @@ export function beginTaskDrag(event, handle){
   }
   const row = handle.closest('[data-task-row]');
   if(!row) return;
-  event.preventDefault();
-  try{ handle.setPointerCapture(event.pointerId); }catch(e){}
-  taskDragState = {
-    pointerId:event.pointerId,
-    kind,
-    id,
-    row,
-    startX:event.clientX,
-    startY:event.clientY,
-    active:false,
-    targetSectionId:null,
-    beforeId:null,
-    hasTarget:false,
-    ghost:null
-  };
+  taskDragState = startPointerDrag(event, handle, { kind, id, row, targetSectionId:null, beforeId:null });
 }
 export function updateTaskDrag(event){
   const state = taskDragState;
   if(!state || event.pointerId !== state.pointerId) return;
-  const distance = Math.hypot(event.clientX - state.startX, event.clientY - state.startY);
-  if(!state.active && distance < 4) return;
-  if(!state.active){
-    state.active = true;
-    state.row.classList.add('drag-source');
-    document.body.classList.add('task-dragging');
-    const task = taskItems(state.kind).find(item => item.id === state.id);
-    const ghost = document.createElement('div');
-    ghost.className = 'task-drag-ghost';
-    ghost.textContent = task?.name || 'Move entry';
-    document.body.appendChild(ghost);
-    state.ghost = ghost;
-  }
-  event.preventDefault();
-  state.ghost.style.left = `${event.clientX}px`;
-  state.ghost.style.top = `${event.clientY}px`;
-  clearTaskDropIndicators();
-  state.hasTarget = false;
+  const ghostLabel = () => taskItems(state.kind).find(item => item.id === state.id)?.name || 'Move entry';
+  if(!advancePointerDrag(state, event, state.row, ghostLabel)) return;
 
-  const underPointer = document.elementFromPoint ? document.elementFromPoint(event.clientX, event.clientY) : null;
-  const zone = underPointer?.closest?.(`[data-task-drop-zone][data-kind="${state.kind}"]`);
+  const zone = elementUnderPointer(event)?.closest?.(`[data-task-drop-zone][data-kind="${state.kind}"]`);
   if(zone){
     const rows = [...zone.querySelectorAll(`[data-task-row][data-kind="${state.kind}"]`)]
       .filter(row => row.dataset.id !== state.id);
-    let beforeId = null;
-    let marker = null;
-    for(const row of rows){
-      const rect = row.getBoundingClientRect();
-      if(event.clientY < rect.top + rect.height / 2){
-        beforeId = row.dataset.id;
-        marker = row;
-        break;
-      }
-    }
-    if(marker) marker.classList.add('drop-before');
-    else if(rows.length) rows[rows.length - 1].classList.add('drop-after');
-    else zone.classList.add('drop-target');
+    const beforeId = markDropPosition(rows, event.clientY, row => row.dataset.id);
+    if(!rows.length) zone.classList.add('drop-target');
     state.targetSectionId = sectionIdValue(zone.dataset.sectionId);
     state.beforeId = beforeId;
     state.hasTarget = true;
   }
-  if(typeof window.scrollBy === 'function'){
-    if(event.clientY < 72) window.scrollBy({ top:-10, behavior:'auto' });
-    else if(event.clientY > window.innerHeight - 88) window.scrollBy({ top:10, behavior:'auto' });
-  }
+  autoScrollNearEdge(event.clientY);
 }
 export function finishTaskDrag(event){
   const state = taskDragState;
@@ -110,10 +127,7 @@ export function finishTaskDrag(event){
 }
 export function cleanupTaskSectionDrag(){
   if(!taskSectionDragState) return;
-  taskSectionDragState.group?.classList.remove('drag-source');
-  taskSectionDragState.ghost?.remove();
-  clearTaskDropIndicators();
-  document.body.classList.remove('task-dragging');
+  clearDragVisuals(taskSectionDragState, taskSectionDragState.group);
   taskSectionDragState = null;
 }
 export function beginTaskSectionDrag(event, handle){
@@ -122,68 +136,23 @@ export function beginTaskSectionDrag(event, handle){
   const section = taskSectionFor(kind, id);
   const group = handle.closest('[data-task-group]');
   if(!section || !group) return;
-  event.preventDefault();
-  try{ handle.setPointerCapture(event.pointerId); }catch(e){}
-  taskSectionDragState = {
-    pointerId:event.pointerId,
-    kind,
-    id,
-    group,
-    startX:event.clientX,
-    startY:event.clientY,
-    active:false,
-    beforeId:null,
-    hasTarget:false,
-    ghost:null
-  };
+  taskSectionDragState = startPointerDrag(event, handle, { kind, id, group, beforeId:null });
 }
 export function updateTaskSectionDrag(event){
   const state = taskSectionDragState;
   if(!state || event.pointerId !== state.pointerId) return;
-  const distance = Math.hypot(event.clientX - state.startX, event.clientY - state.startY);
-  if(!state.active && distance < 4) return;
-  if(!state.active){
-    state.active = true;
-    state.group.classList.add('drag-source');
-    document.body.classList.add('task-dragging');
-    const section = taskSectionFor(state.kind, state.id);
-    const ghost = document.createElement('div');
-    ghost.className = 'task-drag-ghost';
-    ghost.textContent = section?.name || 'Move section';
-    document.body.appendChild(ghost);
-    state.ghost = ghost;
-  }
-  event.preventDefault();
-  state.ghost.style.left = `${event.clientX}px`;
-  state.ghost.style.top = `${event.clientY}px`;
-  clearTaskDropIndicators();
-  state.hasTarget = false;
+  const ghostLabel = () => taskSectionFor(state.kind, state.id)?.name || 'Move section';
+  if(!advancePointerDrag(state, event, state.group, ghostLabel)) return;
 
-  const underPointer = document.elementFromPoint ? document.elementFromPoint(event.clientX, event.clientY) : null;
-  const listId = state.kind === 'habit' ? 'habitList' : 'bonusList';
-  const listRoot = document.getElementById(listId);
+  const underPointer = elementUnderPointer(event);
+  const listRoot = document.getElementById(state.kind === 'habit' ? 'habitList' : 'bonusList');
   if(underPointer && listRoot?.contains(underPointer)){
     const groups = [...listRoot.querySelectorAll(`[data-task-group][data-kind="${state.kind}"][data-custom-section="true"]`)]
       .filter(group => group.dataset.sectionId !== state.id);
-    let beforeId = null;
-    let marker = null;
-    for(const group of groups){
-      const rect = group.getBoundingClientRect();
-      if(event.clientY < rect.top + rect.height / 2){
-        beforeId = group.dataset.sectionId;
-        marker = group;
-        break;
-      }
-    }
-    if(marker) marker.classList.add('drop-before');
-    else if(groups.length) groups[groups.length - 1].classList.add('drop-after');
-    state.beforeId = beforeId;
+    state.beforeId = markDropPosition(groups, event.clientY, group => group.dataset.sectionId);
     state.hasTarget = true;
   }
-  if(typeof window.scrollBy === 'function'){
-    if(event.clientY < 72) window.scrollBy({ top:-10, behavior:'auto' });
-    else if(event.clientY > window.innerHeight - 88) window.scrollBy({ top:10, behavior:'auto' });
-  }
+  autoScrollNearEdge(event.clientY);
 }
 export function finishTaskSectionDrag(event){
   const state = taskSectionDragState;
