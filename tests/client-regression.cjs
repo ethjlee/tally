@@ -445,12 +445,13 @@ function setLedger({ start, entries = [], completedDays = [], milestones = [], d
   eq(stats.worstDay.score, 100, 'Worst day is the lowest tracked score');
   window.renderStats(window.summarizeLedger());
   const statsText = window.document.getElementById('statsGrid').textContent;
-  ok(statsText.includes('Net points · 2 tracked days') && statsText.includes('Typical day (median)'), 'Since-start tiles show net points and the typical day');
+  ok(statsText.includes('Net points') && statsText.includes('Typical day (median)'), 'Since-start tiles show net points and the typical day');
+  ok(/Since .+ · 2 tracked days/.test(statsText), 'Since-start stats say which date they run from and how many days they cover');
   ok(!statsText.includes('Success rate') && !statsText.includes('Days tracked'), 'Since-start tiles no longer show the always-100% pass/fail tiles');
   ok(statsText.includes('Success streak · best'), 'Since-start tiles keep the success streak that milestones use');
   eq(stats.successDays, 2, 'Success days counts the tracked days at or above the threshold');
   eq(stats.startDate, d1, 'Stats report the start date the counts run from');
-  ok(statsText.includes('2 / 2') && statsText.includes('Success days · since'), 'Since-start tiles show success days out of tracked days');
+  ok(statsText.includes('2 / 2') && statsText.includes('Success / tracked days'), 'Since-start tiles show success days out of tracked days');
 
   // Paused days are skipped, not used up, so a long trip never empties an average.
   const dayAt = offset => window.addDaysToKey(today, offset);

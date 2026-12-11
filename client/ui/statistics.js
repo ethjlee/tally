@@ -25,15 +25,16 @@ export function renderStats(ledger){
   // percentage, so the denominator is visible. The streak is here because
   // milestones are awarded from it.
   const singles = [
-    [netText, `Net points · ${trackedText}`, netTone],
+    [netText, 'Net points', netTone],
     [Math.round(s.medianScore), 'Typical day (median)', ''],
     [s.bestDay.score, `Best day · ${dayLabel(s.bestDay.date)}`, ''],
     [s.worstDay.score, `Worst day · ${dayLabel(s.worstDay.date)}`, ''],
     [(s.currentStreak > 0 ? '🔥 ' : '') + s.currentStreak, `Success streak · best ${s.bestStreak}`, ''],
-    [`${s.successDays} / ${s.daysTracked}`, `Success days · since ${sinceLabel}`, ''],
+    [`${s.successDays} / ${s.daysTracked}`, 'Success / tracked days', ''],
   ];
 
-  const html = singles.map(([value, label, tone]) => `
+  const note = `<div class="stats-note">Since ${sinceLabel} · ${trackedText}</div>`;
+  const html = note + singles.map(([value, label, tone]) => `
     <div class="stat-tile">
       <div class="stat-value ${tone}">${value}</div>
       <div class="stat-label">${label}</div>
