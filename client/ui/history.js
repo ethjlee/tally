@@ -3,11 +3,11 @@ import { isValidDateKey } from "../../shared/ledger-contract.ts";
 import { pauseIntervals, pauseOn, statsStartKey, todayKey } from "../ledger/days.js";
 import { dayScore, historyStartKey, isSuccessDay, summarizeEarlier, summarizeLedger } from "../ledger/scoring.js";
 import { averageScoreWindow, settledLastTrackedDate, successStreaks } from "../ledger/statistics.js";
-import { ledgerState, viewState } from "../state.js";
+import { HISTORY_RANGES, ledgerState, viewState } from "../state.js";
 import { persistSettings } from "../storage/persistence.js";
 import { openDayActivity } from "./day.js";
 
-const PAGED_RANGES = [7, 14, 30, 90];
+const PAGED_RANGES = HISTORY_RANGES.filter(range => range !== 'all');
 // A touch held this long reads scores. A quicker sideways move changes period.
 const HOLD_MS = 250;
 const SWIPE_PX = 48;
@@ -118,8 +118,7 @@ function renderStreaks(ledger, earlier){
 
 function renderRangeButtons(){
   const wrap = document.getElementById('rangeSelect');
-  const opts = [7, 14, 30, 90, 'all'];
-  wrap.innerHTML = opts.map(value =>
+  wrap.innerHTML = HISTORY_RANGES.map(value =>
     `<button type="button" class="${value === shownRange() ? 'active' : ''}" data-action="set-range" data-days="${value}">${value === 'all' ? 'ALL' : `${value}D`}</button>`
   ).join('');
 }
@@ -147,7 +146,7 @@ export function jumpToExactDate(){
 }
 export function setHistoryRange(value){
   const range = value === 'all' ? 'all' : Number(value);
-  if(![7,14,30,90,'all'].includes(range)) return;
+  if(!HISTORY_RANGES.includes(range)) return;
   viewState.historyRange = viewState.historyStreak = null;
   ledgerState.historyRangeDays = range;
   persistSettings();

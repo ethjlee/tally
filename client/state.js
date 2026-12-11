@@ -5,6 +5,8 @@ export const DEFAULT_DAILY_BASE = 100;
 export const DEFAULT_SUCCESS_THRESHOLD = 80;
 export const DEFAULT_DAY_START_HOUR = 7;
 export const DEFAULT_HISTORY_RANGE_DAYS = 14;
+// History chart ranges: a number of days, or the whole history.
+export const HISTORY_RANGES = [7, 14, 30, 90, 'all'];
 export const DEFAULT_BACKUP_REMINDER_DAYS = 7;
 export function defaultTaskSortModes(){
   return { habit:'manual', bonus:'manual' };

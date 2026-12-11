@@ -2,6 +2,7 @@ import { isInStatsWindow, pauseOn } from "../ledger/days.js";
 import { allActivityEntries } from "../ledger/scoring.js";
 import { SAFE_ID, buildExport, validIsoTimestamp, validateBackupObject } from "../ledger/snapshot.js";
 import { MAX_MANUAL_ORDER } from "../../shared/ledger-contract.ts";
+import { HISTORY_RANGES } from "../state.js";
 import { MAX_BACKUP_BYTES } from "../storage/keys.js";
 
 function csvCell(value, protectFormula){
@@ -270,7 +271,7 @@ export function parseFullCsvBackup(raw){
   const historyRange = settings.history_range_days === 'all'
     ? 'all'
     : csvBackupInteger(settings.history_range_days, 'History range', 1, 100000);
-  if(![7,14,30,90,'all'].includes(historyRange)) throw new Error('The CSV backup has an unsupported history range.');
+  if(!HISTORY_RANGES.includes(historyRange)) throw new Error('The CSV backup has an unsupported history range.');
 
   const habits = [];
   const bonusTasks = [];

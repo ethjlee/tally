@@ -8,6 +8,7 @@ import {
   DEFAULT_DAY_START_HOUR,
   DEFAULT_HISTORY_RANGE_DAYS,
   DEFAULT_SUCCESS_THRESHOLD,
+  HISTORY_RANGES,
   LEDGER_COLLECTIONS,
   LEDGER_SETTINGS,
   ledgerState
@@ -314,7 +315,7 @@ export function validateBackupObject(parsed, forSync = true){
     dayStartHour: cleanDayStart,
     trackingStartDate: cleanStart,
     lastBackupAt: latestIsoTimestamp(settings.lastBackupAt, parsed.exportedAt),
-    historyRangeDays: [7,14,30,90,'all'].includes(settings.historyRangeDays) ? settings.historyRangeDays : DEFAULT_HISTORY_RANGE_DAYS,
+    historyRangeDays: HISTORY_RANGES.includes(settings.historyRangeDays) ? settings.historyRangeDays : DEFAULT_HISTORY_RANGE_DAYS,
     backupReminderDays: requireInteger(settings.backupReminderDays ?? DEFAULT_BACKUP_REMINDER_DAYS, 'Backup reminder cadence', 0, 366),
     taskSortModes: cleanSortModes
   };
