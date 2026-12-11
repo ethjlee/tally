@@ -154,6 +154,29 @@ export function summarizeLedger(end = todayKey()){
   return { end, manualByDate, byDate, dates, bonusDates, milestoneAwards };
 }
 
+// Records dated before the statistics start date stay stored. History shows them
+// for reference only: they count toward no totals, and automatic rules skip them.
+export function historyStartKey(){
+  let first = statsStartKey();
+  for(const entry of ledgerState.entries) if(entry.date < first) first = entry.date;
+  for(const day of ledgerState.completedDays) if(day.date < first) first = day.date;
+  return first;
+}
+export function summarizeEarlier(){
+  const start = statsStartKey();
+  const manualByDate = Object.create(null);
+  const tracked = new Set();
+  for(const entry of ledgerState.entries){
+    if(entry.date >= start || pauseOn(entry.date)) continue;
+    manualByDate[entry.date] = (manualByDate[entry.date] || 0) + (Number(entry.points) || 0);
+    tracked.add(entry.date);
+  }
+  for(const day of ledgerState.completedDays){
+    if(day.date < start && !pauseOn(day.date)) tracked.add(day.date);
+  }
+  return { manualByDate, byDate:manualByDate, dates:[...tracked].sort() };
+}
+
 export function hasAnyLedgerData(){
   return ledgerState.travelPauses.length || ledgerState.entries.length || ledgerState.habits.length || ledgerState.bonusTasks.length || ledgerState.dailyBonuses.length || ledgerState.taskSections.length || ledgerState.milestones.length || ledgerState.completedDays.length;
 }

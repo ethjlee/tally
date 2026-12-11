@@ -423,6 +423,8 @@
     .line-chart:is(.from-older, .from-newer){ animation:none; }
   }
   .chart-streak{ fill:var(--gain); opacity:.16; pointer-events:none; }
+  .chart-stats-start{ stroke:var(--ivory); stroke-width:1.5; opacity:.6; pointer-events:none; }
+  .legend-swatch.stats-start{ border:0; width:2px; height:12px; background:var(--ivory); opacity:.6; }
   .legend-swatch.streak{ border:0; height:8px; background:var(--gain); opacity:.4; }
   .streaks{ margin-top:12px; border-top:1px solid var(--line); }
   .streaks > summary{

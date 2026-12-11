@@ -133,6 +133,10 @@ changes the period; touch and hold, then drag, to read daily scores. **Past
 streaks** lists every run of two or more successful days. Open one to see it
 highlighted on the graph, without changing your saved range.
 
+The graph and Past streaks also reach back before the **Statistics start date**
+if earlier entries are stored. Those days are view-only: they show what you
+logged, without automatic rewards, and change no current totals.
+
 ## Updating
 
 Vercel production builds apply the database migration after compiling, whether

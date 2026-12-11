@@ -1007,6 +1007,38 @@ function setLedger({ start, entries = [], completedDays = [], milestones = [], d
   eq(window.eval('historyRange'), null, 'Latest restores the saved range');
   window.eval('historyRangeDays = 7');
 
+  // Records before the statistics start date can be looked at but count toward nothing.
+  setLedger({
+    start:dayBack(5),
+    dailyBonuses:[{ id:'no_debits', name:'No debits', points:80, description:'' }],
+    entries:[creditOn(5, 10), creditOn(4, 10), creditOn(20, 15), creditOn(19, 15), creditOn(18, 15)]
+  });
+  const totals = () => JSON.stringify([window.computeStats(), window.summarizeLedger().dates, window.summarizeLedger().byDate]);
+  const totalsWithEarlier = totals();
+  window.eval('const keptEntries = entries; entries = entries.filter(entry => entry.date >= trackingStartDate); window.restoreEntries = () => { entries = keptEntries; };');
+  eq(totals(), totalsWithEarlier, 'Earlier records change no current totals');
+  window.restoreEntries();
+  window.eval('historyRangeDays = 7; selectedHistoryDate = null; showLatestHistory()');
+  const streakRows = [...byId('streakList').querySelectorAll('.streak-row')];
+  eq(streakRows.map(row => row.querySelector('.streak-length').textContent).join(), '5 days,3 days', 'Past streaks include runs before the start date');
+  ok(streakRows[1].textContent.includes('Before start date') && !streakRows[0].textContent.includes('Before start date'), 'Only the earlier run is marked');
+  eq(byId('historyDateInput').min, dayBack(20), 'Exact-date lookup reaches the first record');
+  ok(window.document.querySelector('.chart-stats-start'), 'The graph marks where statistics start');
+  streakRows[1].click();
+  eq(window.document.querySelector('.chart-bar[data-day]') !== null, true, 'An earlier streak draws its days');
+  window.openDayActivity(dayBack(19));
+  eq(window.eval('selectedDayKey'), dayBack(19), 'An earlier day can be opened');
+  ok(window.document.querySelector('#dayOverlay [data-action="add-day-entry"]').hidden, 'Nothing can be added to an earlier day');
+  eq(byId('dayActivityList').querySelectorAll('.day-actions').length, 0, 'Earlier entries have no edit or delete buttons');
+  eq(byId('dayActivityList').querySelectorAll('.row').length, 1, 'Automatic rewards are not applied to earlier days');
+  window.openDayActivity(dayBack(5));
+  ok(!window.document.querySelector('#dayOverlay [data-action="add-day-entry"]').hidden, 'Days from the start date stay editable');
+  window.closeDayActivity();
+  window.showLatestHistory();
+  window.setHistoryRange('all');
+  eq(window.document.querySelector('.chart-hit').dataset.date, dayBack(20), 'ALL begins at the first record');
+  window.eval('historyRangeDays = 7');
+
   const tripStart = window.addDaysToKey(today, -3);
   const beforeTrip = window.addDaysToKey(today, -4);
   setLedger({

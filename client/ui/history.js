@@ -1,7 +1,7 @@
 import { addDaysToKey, calendarDaysInclusive, laterDateKey } from "../ledger/calendar.js";
 import { isValidDateKey } from "../../shared/ledger-contract.ts";
 import { pauseIntervals, pauseOn, statsStartKey, todayKey } from "../ledger/days.js";
-import { summarizeLedger } from "../ledger/scoring.js";
+import { historyStartKey, summarizeEarlier, summarizeLedger } from "../ledger/scoring.js";
 import { averageScoreWindow, successStreaks } from "../ledger/statistics.js";
 import { ledgerState, viewState } from "../state.js";
 import { persistSettings } from "../storage/persistence.js";
@@ -17,11 +17,11 @@ function shownRange(){
   return viewState.historyRange || ledgerState.historyRangeDays;
 }
 
-// Pages are counted back from today. The oldest one stops at the statistics
-// start date, so it stays as wide as the others.
+// Pages are counted back from today. The oldest one stops at the first record,
+// so it stays as wide as the others.
 function historyWindow(){
   const today = todayKey();
-  const first = statsStartKey();
+  const first = historyStartKey();
   if(shownRange() === 'all') return { start:first, end:today, olderEnd:null, newerEnd:null };
   const size = Number(shownRange());
   const firstPageEnd = addDaysToKey(first, size - 1);
@@ -84,20 +84,28 @@ function renderHistoryNav(view, scores){
   const tracked = scores.filter(score => score !== null);
   const average = tracked.length ? Math.round(tracked.reduce((sum, score) => sum + score, 0) / tracked.length) : null;
   document.getElementById('historyPeriodLabel').textContent = dateSpan(view.start, view.end);
+  const statsStart = statsStartKey();
   document.getElementById('historyPeriodSummary').textContent =
-    average === null ? 'No tracked days' : `Average ${average} · ${tracked.length} tracked`;
+    average === null ? 'No tracked days'
+      : `Average ${average} · ${view.end < statsStart ? `before ${dateSpan(statsStart, statsStart)}` : `${tracked.length} tracked`}`;
   document.getElementById('historyOlderBtn').disabled = !view.olderEnd;
   document.getElementById('historyNewerBtn').disabled = !view.newerEnd;
   document.getElementById('historyLatestBtn').disabled = !view.newerEnd && !viewState.historyRange;
 }
 
-function renderStreaks(ledger){
-  const streaks = successStreaks(ledger).filter(streak => streak.length >= 2);
+function renderStreaks(ledger, earlier){
+  // Counted apart, so the start date never lengthens or shortens a current streak.
+  const streaks = [...successStreaks(earlier), ...successStreaks(ledger)].filter(streak => streak.length >= 2);
+  const statsStart = statsStartKey();
   const lastTracked = ledger.dates[ledger.dates.length - 1];
   const best = Math.max(0, ...streaks.map(streak => streak.length));
   document.getElementById('streakCount').textContent = streaks.length || '';
   document.getElementById('streakList').innerHTML = streaks.reverse().map(streak => {
-    const tags = [streak.end === lastTracked ? 'Current' : '', streak.length === best ? 'Best' : ''].filter(Boolean).join(' · ');
+    const tags = [
+      streak.end === lastTracked ? 'Current' : '',
+      streak.length === best ? 'Best' : '',
+      streak.end < statsStart ? 'Before start date' : ''
+    ].filter(Boolean).join(' · ');
     const shown = viewState.historyStreak?.start === streak.start && viewState.historyStreak?.end === streak.end;
     return `<button type="button" class="streak-row${shown ? ' active' : ''}" data-action="show-streak" data-start="${streak.start}" data-end="${streak.end}">
       <span class="streak-length mono">${streak.length} days</span>
@@ -117,7 +125,7 @@ function renderRangeButtons(){
 function renderDateJump(){
   const input = document.getElementById('historyDateInput');
   if(!input) return;
-  input.min = statsStartKey();
+  input.min = historyStartKey();
   input.max = todayKey();
   if(!isValidDateKey(input.value) || input.value < input.min || input.value > input.max){
     input.value = todayKey();
@@ -128,8 +136,8 @@ export function jumpToExactDate(){
   const status = document.getElementById('dateJumpStatus');
   const date = input.value;
   status.textContent = '';
-  if(!isValidDateKey(date) || date < statsStartKey() || date > todayKey()){
-    status.textContent = `Choose a date from ${statsStartKey()} through ${todayKey()}.`;
+  if(!isValidDateKey(date) || date < historyStartKey() || date > todayKey()){
+    status.textContent = `Choose a date from ${historyStartKey()} through ${todayKey()}.`;
     input.focus();
     return;
   }
@@ -276,7 +284,9 @@ export function renderHistory(ledger = summarizeLedger()){
   renderRangeButtons();
   renderDateJump();
   const el = document.getElementById('historyChart');
-  const { manualByDate, byDate, dates:trackedSeq } = ledger;
+  const earlier = summarizeEarlier();
+  const manualByDate = Object.assign(Object.create(null), earlier.manualByDate, ledger.manualByDate);
+  const byDate = Object.assign(Object.create(null), earlier.byDate, ledger.byDate);
   renderHistoryAverages(ledger);
 
   const view = historyWindow();
@@ -285,24 +295,27 @@ export function renderHistory(ledger = summarizeLedger()){
   if(!viewState.selectedHistoryDate || !days.includes(viewState.selectedHistoryDate)){
     viewState.selectedHistoryDate = days[days.length - 1];
   }
-  const trackedDates = new Set(trackedSeq);
+  const trackedDates = new Set([...earlier.dates, ...ledger.dates]);
   const tracked = days.map(date => trackedDates.has(date));
   const scores = days.map((d, index) => tracked[index] ? ledgerState.dailyBase + (byDate[d] || 0) : null);
   // Single sliding-window pass over the tracked sequence. Calling
   // averageForLastTrackedDays() once per rendered day re-scanned every entry each
   // time, which made renderAll() O(days x entries) and froze the UI on wide ranges.
   const rollingByDate = Object.create(null);
-  let rollSum = 0;
-  for(let i = 0; i < trackedSeq.length; i++){
-    rollSum += ledgerState.dailyBase + (byDate[trackedSeq[i]] || 0);
-    if(i >= 7) rollSum -= ledgerState.dailyBase + (byDate[trackedSeq[i - 7]] || 0);
-    rollingByDate[trackedSeq[i]] = rollSum / Math.min(i + 1, 7);
+  // The average starts over at the statistics start date.
+  for(const sequence of [earlier.dates, ledger.dates]){
+    let rollSum = 0;
+    for(let i = 0; i < sequence.length; i++){
+      rollSum += ledgerState.dailyBase + (byDate[sequence[i]] || 0);
+      if(i >= 7) rollSum -= ledgerState.dailyBase + (byDate[sequence[i - 7]] || 0);
+      rollingByDate[sequence[i]] = rollSum / Math.min(i + 1, 7);
+    }
   }
   const rolling = days.map((d, index) =>
     tracked[index] && rollingByDate[d] !== undefined ? rollingByDate[d] : null);
   const showAverage = range === 'all' || range >= 14;
   renderHistoryNav(view, scores);
-  renderStreaks(ledger);
+  renderStreaks(ledger, earlier);
   let maxDeviation = 10;
   for(const series of showAverage ? [scores, rolling] : [scores]){
     for(const value of series){
@@ -368,6 +381,11 @@ export function renderHistory(ledger = summarizeLedger()){
   }).join('');
   const pauseBands = bandsFor(pauseIntervals, 'chart-paused');
   const streakBand = viewState.historyStreak ? bandsFor([viewState.historyStreak], 'chart-streak') : '';
+  const statsStart = statsStartKey();
+  const startX = firstDay < statsStart && statsStart <= lastDay
+    ? xFor(calendarDaysInclusive(firstDay, statsStart) - 1) - halfDayWidth : null;
+  const startLine = startX === null ? ''
+    : `<line class="chart-stats-start" x1="${startX}" y1="${top}" x2="${startX}" y2="${top + plotH}"></line>`;
   const scoreGapPath = pathAcrossUnknownGaps(scores);
   const averageGapPath = showAverage ? pathAcrossUnknownGaps(rolling) : '';
 
@@ -438,11 +456,12 @@ export function renderHistory(ledger = summarizeLedger()){
   el.innerHTML = `<div class="chart-selection-readout" role="status" aria-live="polite">
     <span></span><strong class="mono"></strong>
   </div>
-  <svg class="line-chart${showBars ? ' bars' : ''}" viewBox="0 0 ${W} ${H}" role="group" aria-label="Tracked daily score history since ${statsStartKey()}. Unknown days are omitted.">
+  <svg class="line-chart${showBars ? ' bars' : ''}" viewBox="0 0 ${W} ${H}" role="group" aria-label="Tracked daily score history since ${historyStartKey()}. Unknown days are omitted.">
     <rect class="chart-plot" x="${left}" y="${top}" width="${plotW}" height="${plotH}" fill="transparent"></rect>
     ${streakBand}
     ${pauseBands}
     ${yGrid}
+    ${startLine}
     ${xLabels}
     ${bars}
     ${gapMarks}
@@ -462,6 +481,7 @@ export function renderHistory(ledger = summarizeLedger()){
     ${streakBand ? '<span class="legend-item"><span class="legend-swatch streak"></span>Selected streak</span>' : ''}
     ${scoreGapPath ? `<span class="legend-item"><span class="legend-swatch gap"></span>Unknown gap</span>` : ''}
     <span class="legend-item"><span class="legend-swatch baseline"></span>Baseline</span>
+    ${startLine ? '<span class="legend-item"><span class="legend-swatch stats-start"></span>Statistics start</span>' : ''}
   </div>
   <div class="chart-hint">${view.olderEnd || view.newerEnd
     ? 'Swipe or use ‹ › for other periods. Hover, or hold then drag, to see scores. Tap a point for details.'
