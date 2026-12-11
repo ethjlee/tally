@@ -90,11 +90,15 @@ export function sortedTaskItems(kind, sectionId, usage){
   if(mode === 'points-asc') return list.sort((a, b) => a.points - b.points || byName(a, b));
   return list;
 }
+// Gives items consecutive manual positions 0, 1, 2… in their current order.
+export function renumberManualOrder(items){
+  items.forEach((item, order) => { item.order = order; });
+}
 function nextManualOrder(sortedItems, slots){
   if(!sortedItems.length) return 0;
   const highest = Number(sortedItems.at(-1).order) || 0;
   if(highest + slots <= MAX_MANUAL_ORDER) return highest + 1;
-  sortedItems.forEach((item, order) => { item.order = order; });
+  renumberManualOrder(sortedItems);
   return sortedItems.length;
 }
 export function nextTaskOrder(kind, sectionId, excludeId, slots = 1){

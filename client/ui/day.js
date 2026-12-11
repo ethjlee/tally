@@ -12,16 +12,21 @@ import {
 } from "../ledger/scoring.js";
 import { ledgerState, viewState } from "../state.js";
 import { closeDialog, openDialog } from "./dialog.js";
-import { escapeHtml } from "./dom.js";
+import { escapeHtml, pluralCount } from "./dom.js";
 import { renderHistory } from "./history.js";
 import { renderCompletionControl } from "./today.js";
 
-export function openDayActivity(dateKey){
-  if(!isValidDateKey(dateKey) || dateKey < historyStartKey() || dateKey > todayKey()) return;
+// Shows dateKey in the day dialog and highlights the same day in history.
+function showSelectedDay(dateKey){
   viewState.selectedDayKey = dateKey;
   viewState.selectedHistoryDate = dateKey;
   renderHistory();
   renderDayActivity();
+}
+
+export function openDayActivity(dateKey){
+  if(!isValidDateKey(dateKey) || dateKey < historyStartKey() || dateKey > todayKey()) return;
+  showSelectedDay(dateKey);
   openDialog('dayOverlay');
 }
 
@@ -38,10 +43,7 @@ export function navigateDay(offset){
   if(!viewState.selectedDayKey) return;
   const target = addDaysToKey(viewState.selectedDayKey, Number(offset));
   if(target < historyStartKey() || target > todayKey()) return;
-  viewState.selectedDayKey = target;
-  viewState.selectedHistoryDate = target;
-  renderHistory();
-  renderDayActivity();
+  showSelectedDay(target);
 }
 
 export function navigateTrackedDay(direction){
@@ -51,10 +53,7 @@ export function navigateTrackedDay(direction){
     ? trackedDates.filter(date => date < viewState.selectedDayKey).pop()
     : trackedDates.find(date => date > viewState.selectedDayKey);
   if(!target) return;
-  viewState.selectedDayKey = target;
-  viewState.selectedHistoryDate = target;
-  renderHistory();
-  renderDayActivity();
+  showSelectedDay(target);
 }
 
 export function renderDayActivity(ledger = summarizeLedger()){
@@ -72,7 +71,7 @@ export function renderDayActivity(ledger = summarizeLedger()){
 
   document.getElementById('dayModalTitle').textContent = dateLabel;
   document.getElementById('daySummary').innerHTML = tracked
-    ? `<strong class="mono">${score}</strong> score &nbsp;·&nbsp; <span class="mono">${netLabel}</span> net &nbsp;·&nbsp; ${dayEntries.length} item${dayEntries.length === 1 ? '' : 's'}`
+    ? `<strong class="mono">${score}</strong> score &nbsp;·&nbsp; <span class="mono">${netLabel}</span> net &nbsp;·&nbsp; ${pluralCount(dayEntries.length, 'item')}`
     : pauseOn(viewState.selectedDayKey) ? '<strong>Paused</strong> · 0 points counted' : `<strong>Untracked</strong> &nbsp;·&nbsp; no score or statistics recorded`;
 
   // Days before the statistics start date are for looking back, not editing.

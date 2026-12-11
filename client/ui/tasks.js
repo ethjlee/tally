@@ -1,6 +1,7 @@
 import { addDaysToKey } from "../ledger/calendar.js";
 import { consecutiveHabitDays, todayKey } from "../ledger/days.js";
 import {
+  TASK_SORT_MODES,
   TASK_SORT_OPTIONS,
   sectionsForKind,
   sortedTaskItems,
@@ -19,31 +20,29 @@ export function setReorderStatus(message){
   const status = document.getElementById('reorderStatus');
   if(status) status.textContent = message;
 }
+// Six-dot grip shown on every drag handle.
+const DRAG_HANDLE_ICON = `<svg viewBox="0 0 18 26" aria-hidden="true" focusable="false">
+      <circle cx="5" cy="5" r="2.2"></circle><circle cx="13" cy="5" r="2.2"></circle>
+      <circle cx="5" cy="13" r="2.2"></circle><circle cx="13" cy="13" r="2.2"></circle>
+      <circle cx="5" cy="21" r="2.2"></circle><circle cx="13" cy="21" r="2.2"></circle>
+    </svg>`;
 function taskDragHandle(kind, item){
   const manual = ledgerState.taskSortModes[kind] === 'manual';
   const hint = manual
     ? `Drag ${item.name}. Keyboard: Up or Down reorders; Left or Right changes section.`
     : `Switch ${kind === 'habit' ? 'Habits' : 'Bonus entries'} to Manual sorting to rearrange.`;
   return `<button type="button" class="drag-handle${manual ? '' : ' inactive'}" data-drag-handle data-kind="${kind}" data-id="${escapeHtml(item.id)}" aria-label="${escapeHtml(hint)}" title="${escapeHtml(hint)}">
-    <svg viewBox="0 0 18 26" aria-hidden="true" focusable="false">
-      <circle cx="5" cy="5" r="2.2"></circle><circle cx="13" cy="5" r="2.2"></circle>
-      <circle cx="5" cy="13" r="2.2"></circle><circle cx="13" cy="13" r="2.2"></circle>
-      <circle cx="5" cy="21" r="2.2"></circle><circle cx="13" cy="21" r="2.2"></circle>
-    </svg>
+    ${DRAG_HANDLE_ICON}
   </button>`;
 }
 function taskSectionDragHandle(kind, section){
   const hint = `Drag ${section.name} section. Keyboard: Up or Down reorders; Home or End moves it to an edge.`;
   return `<button type="button" class="drag-handle section-drag-handle" data-section-drag-handle data-kind="${kind}" data-id="${escapeHtml(section.id)}" aria-label="${escapeHtml(hint)}" title="${escapeHtml(hint)}">
-    <svg viewBox="0 0 18 26" aria-hidden="true" focusable="false">
-      <circle cx="5" cy="5" r="2.2"></circle><circle cx="13" cy="5" r="2.2"></circle>
-      <circle cx="5" cy="13" r="2.2"></circle><circle cx="13" cy="13" r="2.2"></circle>
-      <circle cx="5" cy="21" r="2.2"></circle><circle cx="13" cy="21" r="2.2"></circle>
-    </svg>
+    ${DRAG_HANDLE_ICON}
   </button>`;
 }
 export function setTaskSortMode(kind, mode){
-  if(!['habit','bonus'].includes(kind) || !TASK_SORT_OPTIONS.some(option => option[0] === mode)) return;
+  if(!['habit','bonus'].includes(kind) || !TASK_SORT_MODES.has(mode)) return;
   ledgerState.taskSortModes[kind] = mode;
   persistSettings();
   renderAll();

@@ -1,4 +1,4 @@
-import { backupContentsLabel, closeBackup, pluralCount, setBackupStatus, setPendingCsvBackup } from "./controls.js";
+import { backupContentsLabel, closeBackup, setBackupStatus, setPendingCsvBackup } from "./controls.js";
 import { parseFullCsvBackup } from "./csv.js";
 import { mergeConcurrentSnapshots } from "../ledger/merge.js";
 import {
@@ -21,6 +21,7 @@ import {
   writeDurableSnapshot
 } from "../storage/persistence.js";
 import { showConfirm } from "../ui/dialog.js";
+import { pluralCount } from "../ui/dom.js";
 import { renderAll } from "../ui/render.js";
 
 async function commitBackupImport(clean, action){

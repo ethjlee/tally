@@ -1,6 +1,6 @@
 import { computeStats, computeTrends } from "../ledger/statistics.js";
 import { ledgerState } from "../state.js";
-import { escapeHtml } from "./dom.js";
+import { escapeHtml, pluralCount } from "./dom.js";
 
 const dayLabel = date => new Date(date + 'T00:00:00').toLocaleDateString('en-US', { month:'short', day:'numeric' });
 
@@ -103,7 +103,7 @@ function renderRankBlock(title, list, tone, daysTracked){
       <span class="rank-rank">${i + 1}</span>
       <span class="rank-name">
         <span class="rank-label">${escapeHtml(item.name)}</span>
-        <span class="rank-days">${item.days} of ${daysTracked} day${daysTracked === 1 ? '' : 's'}</span>
+        <span class="rank-days">${item.days} of ${pluralCount(daysTracked, 'day')}</span>
       </span>
       <span class="rank-figures mono">
         <span class="rank-count">${item.count}</span>
@@ -169,7 +169,7 @@ export function renderTrends(ledger){
   }).join('');
 
   el.innerHTML = `
-    ${t.early ? `<div class="trend-note">Early trend · based on ${t.daysTracked} tracked day${t.daysTracked === 1 ? '' : 's'} across a ${t.observationSpanDays}-day calendar span since your start date. Unknown days are excluded. This will settle as more activity is recorded.</div>` : ''}
+    ${t.early ? `<div class="trend-note">Early trend · based on ${pluralCount(t.daysTracked, 'tracked day')} across a ${t.observationSpanDays}-day calendar span since your start date. Unknown days are excluded. This will settle as more activity is recorded.</div>` : ''}
     ${summary}
     <div class="dow-list">${rows}</div>`;
 }

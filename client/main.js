@@ -114,6 +114,10 @@ document.addEventListener('pointercancel', () => {
   cleanupTaskDrag();
   cleanupTaskSectionDrag();
 });
+// A keyboard move re-renders the list, so focus returns to the moved handle afterwards.
+function focusAfterMove(handleSelector){
+  setTimeout(() => document.querySelector(handleSelector)?.focus(), 0);
+}
 document.addEventListener('keydown', event => {
   const sectionHandle = event.target.closest?.('[data-section-drag-handle]');
   if(sectionHandle){
@@ -122,9 +126,7 @@ document.addEventListener('keydown', event => {
     const kind = sectionHandle.dataset.kind;
     const id = sectionHandle.dataset.id;
     if(moveTaskSectionByKeyboard(kind, id, event.key)){
-      setTimeout(() => {
-        document.querySelector(`[data-section-drag-handle][data-kind="${kind}"][data-id="${id}"]`)?.focus();
-      }, 0);
+      focusAfterMove(`[data-section-drag-handle][data-kind="${kind}"][data-id="${id}"]`);
     }
     return;
   }
@@ -141,9 +143,7 @@ document.addEventListener('keydown', event => {
   if(!['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Home','End'].includes(event.key)) return;
   event.preventDefault();
   if(moveTaskByKeyboard(kind, id, event.key)){
-    setTimeout(() => {
-      document.querySelector(`[data-drag-handle][data-kind="${kind}"][data-id="${id}"]`)?.focus();
-    }, 0);
+    focusAfterMove(`[data-drag-handle][data-kind="${kind}"][data-id="${id}"]`);
   }
 });
 document.addEventListener('click', event => {
@@ -311,6 +311,20 @@ document.getElementById('dayOverlay').addEventListener('click', event => {
   if(event.target === event.currentTarget) closeDayActivity();
 });
 
+// Escape closes the topmost dialog the way its own Close/Cancel control would.
+const ESCAPE_CLOSERS = new Map([
+  ['confirmOverlay', () => resolveConfirm(false)],
+  ['travelOverlay', () => closeDialog('travelOverlay')],
+  ['habitOverlay', closeHabitModal],
+  ['bonusOverlay', closeBonusModal],
+  ['dailyBonusOverlay', closeDailyBonusModal],
+  ['taskSectionOverlay', closeTaskSectionModal],
+  ['milestoneOverlay', closeMilestoneModal],
+  ['settingsOverlay', closeSettings],
+  ['backupOverlay', closeBackup],
+  ['entryOverlay', closeEntryModal],
+  ['dayOverlay', closeDayActivity]
+]);
 document.addEventListener('keydown', event => {
   const visible = visibleDialogLayers();
   const top = visible[visible.length - 1];
@@ -324,17 +338,7 @@ document.addEventListener('keydown', event => {
   if(!top) return;
   if(event.key === 'Escape'){
     event.preventDefault();
-    if(top.id === 'confirmOverlay') resolveConfirm(false);
-    else if(top.id === 'travelOverlay') closeDialog('travelOverlay');
-    else if(top.id === 'habitOverlay') closeHabitModal();
-    else if(top.id === 'bonusOverlay') closeBonusModal();
-    else if(top.id === 'dailyBonusOverlay') closeDailyBonusModal();
-    else if(top.id === 'taskSectionOverlay') closeTaskSectionModal();
-    else if(top.id === 'milestoneOverlay') closeMilestoneModal();
-    else if(top.id === 'settingsOverlay') closeSettings();
-    else if(top.id === 'backupOverlay') closeBackup();
-    else if(top.id === 'entryOverlay') closeEntryModal();
-    else if(top.id === 'dayOverlay') closeDayActivity();
+    ESCAPE_CLOSERS.get(top.id)?.();
     return;
   }
   if(event.key === 'Tab'){
@@ -351,20 +355,21 @@ document.addEventListener('keydown', event => {
 initDayStartOptions();
 startApp();
 
+// Coming back to the app can cross the day boundary or find a newer cloud copy.
+function refreshAfterReturn(){
+  refreshIfNewDay();
+  refreshCloudIfStale();
+}
+// Leaving the app may be the last chance to save, so mirror the ledger synchronously.
+function mirrorBeforeLeaving(){
+  if(deviceState.appReady && !isDeviceClearing()) writeEmergencyMirror(buildSnapshot());
+}
 document.addEventListener('visibilitychange', () => {
-  if(!document.hidden){
-    refreshIfNewDay();
-    refreshCloudIfStale();
-  }
+  if(document.hidden) mirrorBeforeLeaving();
+  else refreshAfterReturn();
 });
-window.addEventListener('focus', () => {
-  refreshIfNewDay();
-  refreshCloudIfStale();
-});
-window.addEventListener('pageshow', () => {
-  refreshIfNewDay();
-  refreshCloudIfStale();
-});
+window.addEventListener('focus', refreshAfterReturn);
+window.addEventListener('pageshow', refreshAfterReturn);
 window.addEventListener('online', async () => {
   if(isDeviceClearing()) return;
   if(deviceState.startupInFlight) await deviceState.startupInFlight;
@@ -379,12 +384,7 @@ window.addEventListener('online', async () => {
 window.addEventListener('offline', () => {
   setCloudStatus('offline', 'Changes stay in the on-device database and are queued until reconnection.');
 });
-window.addEventListener('pagehide', () => {
-  if(deviceState.appReady && !isDeviceClearing()) writeEmergencyMirror(buildSnapshot());
-});
-document.addEventListener('visibilitychange', () => {
-  if(deviceState.appReady && !isDeviceClearing() && document.hidden) writeEmergencyMirror(buildSnapshot());
-});
+window.addEventListener('pagehide', mirrorBeforeLeaving);
 setInterval(refreshIfNewDay, 60000);
 
 if('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')){

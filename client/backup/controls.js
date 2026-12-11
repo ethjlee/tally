@@ -5,6 +5,7 @@ import { buildExport, validIsoTimestamp } from "../ledger/snapshot.js";
 import { ledgerState, viewState } from "../state.js";
 import { persistSettings } from "../storage/persistence.js";
 import { closeDialog, openDialog } from "../ui/dialog.js";
+import { pluralCount } from "../ui/dom.js";
 
 function formatBackupStatus(){
   if(!ledgerState.lastBackupAt) return 'No backup has ever been made.';
@@ -63,10 +64,6 @@ export function dismissReminder(){
   updateBackupReminder();
 }
 
-// "1 habit", "2 habits".
-export function pluralCount(count, singular, plural = `${singular}s`){
-  return `${count} ${count === 1 ? singular : plural}`;
-}
 // One phrase per collection, in the order the summaries below list them.
 function collectionCountPhrases(source, completedDayNoun){
   const count = key => source[key].length;
