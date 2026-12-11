@@ -65,16 +65,19 @@ import { showConfirm } from "../ui/dialog.js";
 import { renderAll } from "../ui/render.js";
 import { showStorageBanner } from "../ui/storage.js";
 
-async function fetchCloudState(){
-  const { response, payload } = await fetchWithTimeout('/api/sync', {
-    credentials:'same-origin',
-    cache:'no-store',
-    headers:{ 'Accept':'application/json' }
-  }, 15000);
-  if(response.status === 401){
+// Calls the sync API, uncached and with the session cookie. A rejected session is
+// handled here and surfaces as UNAUTHORIZED.
+async function requestSyncApi(init, timeoutMs){
+  const result = await fetchWithTimeout('/api/sync', { credentials:'same-origin', cache:'no-store', ...init }, timeoutMs);
+  if(result.response.status === 401){
     await handleSessionRejection();
     throw new Error('UNAUTHORIZED');
   }
+  return result;
+}
+
+async function fetchCloudState(){
+  const { response, payload } = await requestSyncApi({ headers:{ 'Accept':'application/json' } }, 15000);
   if(!response.ok || !payload) throw new Error(payload?.error || 'CLOUD_READ_FAILED');
   return payload;
 }
@@ -316,18 +319,23 @@ async function runCloudSyncLoop(){
     setCloudStatus('synced', 'Last confirmed ' + when + '. Postgres holds encrypted ciphertext; this device keeps the offline copy.');
     return true;
   }catch(error){
-    const message = error.message === 'SYNC_SIZE_LIMIT' || error.message === 'PAYLOAD_TOO_LARGE'
-      ? 'This ledger exceeds the cloud size limit. Export a complete backup to keep a portable copy.'
-      : (error.code === 'SYNC_COLLECTION_LIMIT'
-        ? error.message + ' Your local ledger is still available for export.'
-        : error.message === 'CLOUD_RETRY_STORAGE_FAILED'
-          ? 'Tally could not store the sync retry on this device. Free some browser storage and try again.'
-          : error.message === 'CLOUD_BASE_STORAGE_FAILED'
-            ? 'Tally could not save the cloud revision on this device. Free some browser storage and try again.'
-          : 'Sync did not complete. Tally will check both copies again on the next sync.');
-    setCloudStatus(navigator.onLine ? 'error' : 'offline', message);
+    setCloudStatus(navigator.onLine ? 'error' : 'offline', syncFailureMessage(error));
     return false;
   }
+}
+
+function syncFailureMessage(error){
+  if(error.message === 'SYNC_SIZE_LIMIT' || error.message === 'PAYLOAD_TOO_LARGE'){
+    return 'This ledger exceeds the cloud size limit. Export a complete backup to keep a portable copy.';
+  }
+  if(error.code === 'SYNC_COLLECTION_LIMIT') return error.message + ' Your local ledger is still available for export.';
+  if(error.message === 'CLOUD_RETRY_STORAGE_FAILED'){
+    return 'Tally could not store the sync retry on this device. Free some browser storage and try again.';
+  }
+  if(error.message === 'CLOUD_BASE_STORAGE_FAILED'){
+    return 'Tally could not save the cloud revision on this device. Free some browser storage and try again.';
+  }
+  return 'Sync did not complete. Tally will check both copies again on the next sync.';
 }
 
 function sameRemoteCloudState(a, b){
@@ -410,17 +418,11 @@ async function acknowledgeCloudWrite(write, payload){
 
 async function sendPendingCloudWrite(write){
   const { baseRevision, operationId, snapshot } = write;
-  const { response, payload } = await fetchWithTimeout('/api/sync', {
+  const { response, payload } = await requestSyncApi({
     method:'PUT',
-    credentials:'same-origin',
-    cache:'no-store',
     headers:{ 'Content-Type':'application/json', 'Accept':'application/json' },
     body:JSON.stringify({ baseRevision, operationId, snapshot })
   }, 20000);
-  if(response.status === 401){
-    await handleSessionRejection();
-    throw new Error('UNAUTHORIZED');
-  }
   if(deviceState.peerClearingDevice) throw new Error('DEVICE_CLEAR_IN_PROGRESS');
   if(response.status === 409 || response.status === 400 || response.status === 413){
     await clearPendingCloudWrite(operationId);
