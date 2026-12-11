@@ -14,30 +14,29 @@ export function renderStats(ledger){
     return;
   }
 
-  const netTone = s.netTotal > 0 ? 'gain-tone' : s.netTotal < 0 ? 'loss-tone' : '';
-  const netText = (s.netTotal > 0 ? '+' : '') + Math.round(s.netTotal).toLocaleString('en-US');
   const sinceLabel = new Date(s.startDate + 'T00:00:00').toLocaleDateString('en-US', { month:'long', day:'numeric', year:'numeric' });
+  const tile = ([value, label]) => `
+    <div class="stat-tile">
+      <div class="stat-value">${value}</div>
+      <div class="stat-label">${label}</div>
+    </div>`;
 
-  // Most tiles show how the days actually scored. Success days are counts, not a
-  // percentage, so the denominator is visible. The streak is here because
-  // milestones are awarded from it.
-  const singles = [
-    [netText, 'Net points', netTone],
-    [Math.round(s.medianScore), 'Typical day (median)', ''],
-    [s.bestDay.score, `Best day · ${dayLabel(s.bestDay.date)}`, ''],
-    [s.worstDay.score, `Worst day · ${dayLabel(s.worstDay.date)}`, ''],
-    [(s.currentStreak > 0 ? '🔥 ' : '') + s.currentStreak, `Success streak · best ${s.bestStreak}`, ''],
-    [`${s.successDays} / ${s.daysTracked}`, 'Success / tracked days', ''],
+  // The streak comes first because milestones are awarded from it, with the
+  // countdown right under it. Success days are counts, not a percentage, so the
+  // denominator is visible. How the days scored follows as one compact row.
+  const streakTiles = [
+    [(s.currentStreak > 0 ? '🔥 ' : '') + s.currentStreak, `Success streak · best ${s.bestStreak}`],
+    [`${s.successDays} / ${s.daysTracked}`, 'Success / tracked days'],
+  ];
+  const scoreTiles = [
+    [Math.round(s.medianScore), 'Median day'],
+    [s.bestDay.score, `Best · ${dayLabel(s.bestDay.date)}`],
+    [s.worstDay.score, `Worst · ${dayLabel(s.worstDay.date)}`],
   ];
 
   const note = `<div class="stats-note">Started: <span class="stats-date">${sinceLabel}</span></div>`;
-  const html = note + singles.map(([value, label, tone]) => `
-    <div class="stat-tile">
-      <div class="stat-value ${tone}">${value}</div>
-      <div class="stat-label">${label}</div>
-    </div>`).join('');
-
-  el.innerHTML = html + milestoneTile(s);
+  el.innerHTML = note + streakTiles.map(tile).join('') + milestoneTile(s) +
+    `<div class="stats-trio">${scoreTiles.map(tile).join('')}</div>`;
 
   document.getElementById('topContributors').innerHTML =
     renderRankBlock('Biggest gains', s.biggestGains, 'gain', s.daysTracked) +

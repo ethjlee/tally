@@ -491,13 +491,13 @@
   .stat-tile.wide{ grid-column:span 2; }
   .stat-progress{ margin-top:10px; height:5px; border-radius:999px; overflow:hidden; background:var(--line); }
   .stat-progress > span{ display:block; height:100%; border-radius:inherit; background:var(--gain); }
+  .stats-trio{ grid-column:span 2; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; }
   .stats-note{ grid-column:span 2; margin:0 0 4px; color:var(--muted); font-size:13px; }
   .stats-note .stats-date{ color:var(--ivory); font-weight:600; }
   .stat-value{
     font-size:24px; font-weight:700; color:var(--ivory);
     white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
   }
-  .stat-value.loss-tone{ color:var(--loss); }
   .stat-label{ margin-top:2px; font-size:12px; color:var(--muted); }
   .rank-block{ margin-top:14px; }
   .rank-head{ display:flex; align-items:baseline; justify-content:space-between; margin-bottom:2px; }

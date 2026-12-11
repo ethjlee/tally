@@ -439,13 +439,14 @@ function setLedger({ start, entries = [], completedDays = [], milestones = [], d
   let stats = window.computeStats();
   eq(stats.daysTracked, 2, 'Stats count activity and explicit completion as tracked');
   eq(stats.successRate, 100, 'Success rate uses tracked days only');
-  eq(stats.netTotal, 20, 'Net total sums points above the baseline across tracked days');
   eq(stats.medianScore, 110, 'Typical day is the median tracked score');
   eq(stats.bestDay.score, 120, 'Best day is the highest tracked score');
   eq(stats.worstDay.score, 100, 'Worst day is the lowest tracked score');
   window.renderStats(window.summarizeLedger());
   const statsText = window.document.getElementById('statsGrid').textContent;
-  ok(statsText.includes('Net points') && statsText.includes('Typical day (median)'), 'Since-start tiles show net points and the typical day');
+  ok(statsText.includes('Median day') && statsText.includes('Best ·') && statsText.includes('Worst ·'), 'Stats show the median, best and worst day');
+  ok(!statsText.includes('Net points'), 'Net points is no longer a stats tile');
+  ok(statsText.indexOf('Success streak') < statsText.indexOf('Success / tracked days') && statsText.indexOf('Success / tracked days') < statsText.indexOf('Median day'), 'The streak tiles sit above the score tiles');
   const statsNote = window.document.querySelector('#statsGrid .stats-note').textContent;
   ok(/^Started: [A-Z][a-z]+ \d{1,2}, \d{4}$/.test(statsNote), 'Stats say which date they run from, with the full month and year and no tracked-day count');
   ok(!/\d+ tracked days?/.test(statsText), 'The tracked-day count is only in the success / tracked tile');
@@ -527,6 +528,7 @@ function setLedger({ start, entries = [], completedDays = [], milestones = [], d
   window.renderStats(window.summarizeLedger());
   let milestoneText = window.document.getElementById('statsGrid').textContent;
   ok(milestoneText.includes('1 to go') && milestoneText.includes('Day 3 (+20)') && !milestoneText.includes('Next milestone'), 'Milestone tile shows the days to go and the day and reward, without extra words');
+  ok(milestoneText.indexOf('Success / tracked days') < milestoneText.indexOf('1 to go') && milestoneText.indexOf('1 to go') < milestoneText.indexOf('Median day'), 'The countdown sits under the streak tiles and above the score tiles');
   ok(window.document.querySelector('#statsGrid [role=progressbar]').getAttribute('aria-label') === 'Success streak toward Three in a row "quoted"', 'Milestone progress names its target for screen readers');
 
   setLedger({

@@ -79,13 +79,10 @@ export function computeStats(ledger = summarizeLedger()){
 
   let bestDayScore = -Infinity, bestDayDate = dates[0];
   let worstDayScore = Infinity, worstDayDate = dates[0];
-  let netTotal = 0;
   const scores = [];
   for(const d of dates){
-    const net = byDate[d] || 0;
-    const score = ledgerState.dailyBase + net;
+    const score = ledgerState.dailyBase + (byDate[d] || 0);
     scores.push(score);
-    netTotal += net;
     if(score > bestDayScore){ bestDayScore = score; bestDayDate = d; }
     if(score < worstDayScore){ worstDayScore = score; worstDayDate = d; }
   }
@@ -138,7 +135,7 @@ export function computeStats(ledger = summarizeLedger()){
     daysTracked, successRate, successDays: successCount, startDate: statsStartKey(), currentStreak, bestStreak,
     bestDay: { date: bestDayDate, score: bestDayScore },
     worstDay: { date: worstDayDate, score: worstDayScore },
-    netTotal, medianScore,
+    medianScore,
     rewards,
     nextMilestone, milestoneCount: ledgerState.milestones.length,
     pause: activePause ? { end: activePause.end === OPEN_PAUSE_END ? null : activePause.end } : null,
