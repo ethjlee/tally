@@ -20,7 +20,6 @@ export function renderStats(ledger){
   // The year only appears when the start date is not in the current ledger year.
   const sinceLabel = new Date(s.startDate + 'T00:00:00').toLocaleDateString('en-US',
     s.startDate.slice(0, 4) === todayKey().slice(0, 4) ? { month:'short', day:'numeric' } : { month:'short', day:'numeric', year:'numeric' });
-  const trackedText = `${s.daysTracked} tracked day${s.daysTracked === 1 ? '' : 's'}`;
 
   // Most tiles show how the days actually scored. Success days are counts, not a
   // percentage, so the denominator is visible. The streak is here because
@@ -34,7 +33,7 @@ export function renderStats(ledger){
     [`${s.successDays} / ${s.daysTracked}`, 'Success / tracked days', ''],
   ];
 
-  const note = `<div class="stats-note">Since ${sinceLabel} · ${trackedText}</div>`;
+  const note = `<div class="stats-note">Started: <span class="stats-date">${sinceLabel}</span></div>`;
   const html = note + singles.map(([value, label, tone]) => `
     <div class="stat-tile">
       <div class="stat-value ${tone}">${value}</div>

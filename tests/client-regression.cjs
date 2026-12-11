@@ -446,7 +446,9 @@ function setLedger({ start, entries = [], completedDays = [], milestones = [], d
   window.renderStats(window.summarizeLedger());
   const statsText = window.document.getElementById('statsGrid').textContent;
   ok(statsText.includes('Net points') && statsText.includes('Typical day (median)'), 'Since-start tiles show net points and the typical day');
-  ok(/Since .+ · 2 tracked days/.test(statsText), 'Since-start stats say which date they run from and how many days they cover');
+  const statsNote = window.document.querySelector('#statsGrid .stats-note').textContent;
+  ok(/^Started: [A-Z][a-z]{2} \d{1,2}(, \d{4})?$/.test(statsNote), 'Stats say which date they run from, without a tracked-day count');
+  ok(!/\d+ tracked days?/.test(statsText), 'The tracked-day count is only in the success / tracked tile');
   ok(!statsText.includes('Success rate') && !statsText.includes('Days tracked'), 'Since-start tiles no longer show the always-100% pass/fail tiles');
   ok(statsText.includes('Success streak · best'), 'Since-start tiles keep the success streak that milestones use');
   eq(stats.successDays, 2, 'Success days counts the tracked days at or above the threshold');

@@ -491,7 +491,8 @@
   .stat-tile.wide{ grid-column:span 2; }
   .stat-progress{ margin-top:10px; height:5px; border-radius:999px; overflow:hidden; background:var(--line); }
   .stat-progress > span{ display:block; height:100%; border-radius:inherit; background:var(--gain); }
-  .stats-note{ grid-column:span 2; margin:0 0 2px; color:var(--muted); font-size:12px; }
+  .stats-note{ grid-column:span 2; margin:0 0 4px; color:var(--muted); font-size:13px; }
+  .stats-note .stats-date{ color:var(--ivory); font-weight:600; }
   .stat-value{
     font-size:24px; font-weight:700; color:var(--ivory);
     white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
