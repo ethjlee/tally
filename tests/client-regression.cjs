@@ -598,6 +598,37 @@ function setLedger({ start, entries = [], completedDays = [], milestones = [], d
   window.renderStats(window.summarizeLedger());
   ok(!window.document.getElementById('statsGrid').textContent.includes('Earned when today closes'), 'A trip never shows a milestone as landing today');
 
+  // Biggest gains ranks habits only; everything else is one Bonuses & rewards total.
+  setLedger({
+    start: d1,
+    entries: [
+      credit('br_a', d1, 1, 10, 'Workout'), credit('br_b', d2, 2, 50, 'Big win', 'bonus')
+    ],
+    dailyBonuses: [{ id: 'db_clean', name: 'Clean day', points: 20, description: '' }],
+    milestones: [{ id: 'm_first', name: 'First step', days: 1, points: 15, description: '' }]
+  });
+  stats = window.computeStats();
+  eq(stats.biggestGains.map(item => item.name).join(), 'Workout', 'Bonus entries, daily bonuses and milestones are not ranked as gains');
+  eq(stats.rewards.points, 105, 'Bonuses & rewards add bonus entries, daily bonuses and milestones');
+  eq(stats.rewards.sources.map(source => `${source.label} ${source.points}`).join(' | '), 'Bonus entries 50 | Daily bonuses 40 | Milestones 15', 'Rewards list their parts, largest first');
+  window.renderStats(window.summarizeLedger());
+  const gainsText = window.document.getElementById('topContributors').textContent;
+  ok(gainsText.includes('Bonuses & rewards') && gainsText.includes('+105') && gainsText.includes('Bonus entries +50 · Daily bonuses +40 · Milestones +15'), 'The rewards row shows the total and what makes it up');
+  ok(gainsText.indexOf('Workout') < gainsText.indexOf('Bonuses & rewards'), 'The rewards row sits under the ranked habits');
+
+  setLedger({ start: d1, entries: [credit('bo_a', d1, 1, 40, 'Big win', 'bonus')] });
+  stats = window.computeStats();
+  eq(stats.biggestGains.length, 0, 'With no habit credits nothing is ranked');
+  window.renderStats(window.summarizeLedger());
+  const onlyRewards = window.document.getElementById('topContributors').textContent;
+  ok(onlyRewards.includes('Biggest gains') && onlyRewards.includes('Bonuses & rewards') && onlyRewards.includes('+40'), 'The rewards row still shows when there are no habit gains');
+
+  setLedger({ start: d1, entries: [credit('nr_a', d1, 1, 10, 'Workout')] });
+  stats = window.computeStats();
+  eq(stats.rewards, null, 'No bonuses or rewards means no rewards total');
+  window.renderStats(window.summarizeLedger());
+  ok(!window.document.getElementById('topContributors').textContent.includes('Bonuses & rewards'), 'The rewards row is hidden when there are no such points');
+
   // Days logged: distinct days per name, not instances.
   setLedger({
     start: d1,
@@ -2877,8 +2908,9 @@ function setLedger({ start, entries = [], completedDays = [], milestones = [], d
   const largeStats = largeWindow.computeStats();
   const bonusDayCount = largeWindow.eval("calendarDaysInclusive('2021-11-19', addDaysToKey(todayKey(), -1))");
   eq(largeStats.biggestGains[0].name, 'constructor', 'Contributor rankings accept inherited property names');
-  eq(largeStats.biggestGains[0].points, 80 * bonusDayCount + 35, 'Rankings combine same-name manual, daily and milestone gains');
-  eq(largeStats.biggestGains[0].count, bonusDayCount + 2, 'Rankings retain the complete count of aggregated rewards');
+  eq(largeStats.biggestGains.length, 1, 'Daily rules and milestones stay out of the habit ranking');
+  eq(largeStats.biggestGains[0].points, 10, 'Biggest gains rank only habit credits, even when a rule or milestone shares the name');
+  eq(largeStats.rewards.points, 8000 * bonusDayCount + 25, 'Bonuses & rewards total every daily rule and milestone across the full history');
   eq(largeStats.biggestDrains[0].name, '__proto__', 'Contributor rankings accept special names in debits');
   eq(largeWindow.document.getElementById('allTimeEl').textContent, `+${8000 * bonusDayCount + 30}`,
     'All-time points include award totals across the full history');

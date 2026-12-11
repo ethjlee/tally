@@ -95,33 +95,41 @@ export function computeStats(ledger = summarizeLedger()){
   const mid = scores.length >> 1;
   const medianScore = scores.length % 2 ? scores[mid] : (scores[mid - 1] + scores[mid]) / 2;
 
+  // Biggest gains ranks the habits you log. Bonus entries, automatic daily bonuses
+  // and milestone rewards pay out by rule or in bulk and would crowd the habits
+  // out, so they are totalled apart as "Bonuses & rewards" instead of ranked.
   const gains = new Map();
   const drains = new Map();
   // `dates` collects the distinct days a name contributed on, so something logged
   // three times in one day still counts as one day.
-  function addContribution(totals, name, points, count = 1){
+  function addContribution(totals, name, points){
     if(!totals.has(name)) totals.set(name, { name, points:0, count:0, dates:new Set() });
     const total = totals.get(name);
     total.points += points;
-    total.count += count;
+    total.count += 1;
     return total;
   }
+  const rewardTotals = { 'Bonus entries':0, 'Daily bonuses':0, 'Milestones':0 };
   const start = statsStartKey();
   for(const entry of ledgerState.entries){
     if(entry.date < start || entry.date > end || pauseOn(entry.date)) continue;
-    addContribution(entry.type === 'bad' ? drains : gains, entry.name, Number(entry.points) || 0).dates.add(entry.date);
+    const points = Number(entry.points) || 0;
+    if(entry.type === 'bonus') rewardTotals['Bonus entries'] += points;
+    else addContribution(entry.type === 'bad' ? drains : gains, entry.name, points).dates.add(entry.date);
   }
   if(bonusDates.size){
-    for(const bonus of ledgerState.dailyBonuses){
-      const total = addContribution(gains, bonus.name, bonus.points * bonusDates.size, bonusDates.size);
-      for(const date of bonusDates) total.dates.add(date);
-    }
+    rewardTotals['Daily bonuses'] = ledgerState.dailyBonuses.reduce((sum, bonus) => sum + bonus.points, 0) * bonusDates.size;
   }
-  for(const [date, earned] of milestoneAwards){
-    for(const milestone of earned){
-      addContribution(gains, milestone.name, milestone.points).dates.add(date);
-    }
+  for(const earned of milestoneAwards.values()){
+    for(const milestone of earned) rewardTotals['Milestones'] += milestone.points;
   }
+  const rewardSources = Object.entries(rewardTotals)
+    .filter(([, points]) => points !== 0)
+    .map(([label, points]) => ({ label, points }))
+    .sort((a, b) => b.points - a.points);
+  const rewards = rewardSources.length
+    ? { points:rewardSources.reduce((sum, source) => sum + source.points, 0), sources:rewardSources }
+    : null;
   const withDays = ({ name, points, count, dates }) => ({ name, points, count, days:dates.size });
   const biggestGains = [...gains.values()].sort((a, b) => b.points - a.points).slice(0, 3).map(withDays);
   const biggestDrains = [...drains.values()].sort((a, b) => a.points - b.points).slice(0, 3).map(withDays);
@@ -131,6 +139,7 @@ export function computeStats(ledger = summarizeLedger()){
     bestDay: { date: bestDayDate, score: bestDayScore },
     worstDay: { date: worstDayDate, score: worstDayScore },
     netTotal, medianScore,
+    rewards,
     nextMilestone, milestoneCount: ledgerState.milestones.length,
     pause: activePause ? { end: activePause.end === OPEN_PAUSE_END ? null : activePause.end } : null,
     biggestGains, biggestDrains

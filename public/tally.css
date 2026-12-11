@@ -513,6 +513,9 @@
   }
   .rank-label{ display:block; overflow:hidden; text-overflow:ellipsis; }
   .rank-days{ display:block; margin-top:1px; font-size:11px; color:var(--muted); }
+  .rewards-row{ border-top-style:dashed; }
+  .rewards-row .rank-name{ white-space:normal; }
+  .rewards-row .rank-label{ color:var(--muted); }
   .rank-figures{ flex:none; display:flex; align-items:baseline; gap:14px; }
   .rank-count{ font-size:13px; color:var(--muted); min-width:16px; text-align:right; display:inline-block; }
   .rank-total{ font-size:14px; font-weight:700; min-width:46px; text-align:right; display:inline-block; }

@@ -44,7 +44,7 @@ export function renderStats(ledger){
   el.innerHTML = html + milestoneTile(s);
 
   document.getElementById('topContributors').innerHTML =
-    renderRankBlock('Biggest gains', s.biggestGains, 'gain', s.daysTracked) +
+    renderRankBlock('Biggest gains', s.biggestGains, 'gain', s.daysTracked, rewardsRow(s.rewards)) +
     renderRankBlock('Biggest drains', s.biggestDrains, 'loss', s.daysTracked);
 }
 
@@ -73,11 +73,31 @@ function milestoneTile(s){
     </div>`;
 }
 
+// One unranked row totalling everything that is not a habit credit, with the
+// parts that make it up. Hidden when there are no such points.
+function rewardsRow(rewards){
+  if(!rewards) return '';
+  const signed = points => `${points > 0 ? '+' : ''}${points}`;
+  const detail = rewards.sources.map(source => `${source.label} ${signed(source.points)}`).join(' · ');
+  return `
+    <div class="rank-row rewards-row">
+      <span class="rank-rank"></span>
+      <span class="rank-name">
+        <span class="rank-label">Bonuses &amp; rewards</span>
+        <span class="rank-days">${escapeHtml(detail)}</span>
+      </span>
+      <span class="rank-figures mono">
+        <span class="rank-count"></span>
+        <span class="rank-total gain-tone">${signed(rewards.points)}</span>
+      </span>
+    </div>`;
+}
+
 // Renders a top-3 ranked list for either gains or drains. Each row shows the plain
 // instance count (no "×") and the total points that habit/bonus is responsible for.
-function renderRankBlock(title, list, tone, daysTracked){
-  if(!list || list.length === 0) return '';
-  const rows = list.map((item, i) => `
+function renderRankBlock(title, list, tone, daysTracked, extraRow = ''){
+  if((!list || list.length === 0) && !extraRow) return '';
+  const rows = (list || []).map((item, i) => `
     <div class="rank-row">
       <span class="rank-rank">${i + 1}</span>
       <span class="rank-name">
@@ -95,7 +115,7 @@ function renderRankBlock(title, list, tone, daysTracked){
         <span class="rank-title ${tone}-tone">${title}</span>
         <span class="rank-collabels">Logged&nbsp;&nbsp;&nbsp;Total</span>
       </div>
-      ${rows}
+      ${rows}${extraRow}
     </div>`;
 }
 
