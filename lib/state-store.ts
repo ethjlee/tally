@@ -83,11 +83,22 @@ function writtenResult(receipt: WriteReceipt): Extract<PutStateResult, { status:
   };
 }
 
+// Receipts let a retried upload replay its result instead of writing twice.
+// A retry older than this many revisions gets a revision conflict instead, and
+// the client then merges with the cloud copy, which already holds that upload.
+export const KEPT_OPERATION_RECEIPTS = 1000;
+
 async function commitWrite(client: PoolClient, userId: string, operationId: string, receipt: WriteReceipt) {
   await client.query(
     `INSERT INTO tally_state_operations (user_id, operation_id, revision, updated_at)
      VALUES ($1, $2, $3, $4)`,
     [userId, operationId, receipt.revision, receipt.updated_at]
+  );
+  await client.query(
+    `DELETE FROM tally_state_operations
+      WHERE user_id = $1
+        AND revision <= $2::bigint - $3`,
+    [userId, receipt.revision, KEPT_OPERATION_RECEIPTS]
   );
   await client.query("COMMIT");
   return writtenResult(receipt);

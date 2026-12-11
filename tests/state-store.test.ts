@@ -9,7 +9,7 @@ test("cloud writes commit a receipt and replay it after the ledger advances", as
   process.env.TALLY_DATA_ENCRYPTION_KEY = randomBytes(32).toString("base64");
   process.env.TALLY_DATA_KEY_VERSION = "1";
   const { getPool } = await import("../lib/db");
-  const { putCloudState } = await import("../lib/state-store");
+  const { KEPT_OPERATION_RECEIPTS, putCloudState } = await import("../lib/state-store");
   const uploaded = parseSnapshot({
     app: "Tally",
     schemaVersion: 8,
@@ -41,6 +41,10 @@ test("cloud writes commit a receipt and replay it after the ledger advances", as
         assert.equal(parameters[3], acceptedAt);
         log.push("receipt");
         receipts.set(operation, { revision: 1, updated_at: acceptedAt });
+      } else if (sql.includes("DELETE FROM tally_state_operations")) {
+        assert.deepEqual(parameters, [owner, 1, KEPT_OPERATION_RECEIPTS]);
+        assert.match(sql, /revision <= \$2::bigint - \$3/);
+        log.push("prune receipts");
       } else if (sql.includes("FROM tally_state_operations")) {
         assert.deepEqual(parameters, [owner, operation]);
         log.push("read receipt");
@@ -64,7 +68,7 @@ test("cloud writes commit a receipt and replay it after the ledger advances", as
 
   const expected = { status: "written", cloudRevision: 1, updatedAt: acceptedAt.toISOString() };
   assert.deepEqual(await putCloudState(owner, 0, uploaded, operation), expected);
-  assert.deepEqual(log.splice(0), ["BEGIN", "read head", "write head", "receipt", "COMMIT"]);
+  assert.deepEqual(log.splice(0), ["BEGIN", "read head", "write head", "receipt", "prune receipts", "COMMIT"]);
 
   head = { revision: 15, updated_at: new Date("2026-07-03T12:00:00.000Z"), last_operation_id: "other_upload" };
   assert.deepEqual(await putCloudState(owner, 0, uploaded, operation), expected);
