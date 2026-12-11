@@ -1,7 +1,10 @@
 import {
+  MAX_EMAIL_LENGTH,
   MAX_PASSWORD_LENGTH,
+  MAX_SETUP_TOKEN_LENGTH,
   MAX_USERNAME_LENGTH,
   MIN_PASSWORD_LENGTH,
+  MIN_SETUP_TOKEN_LENGTH,
   MIN_USERNAME_LENGTH,
   USERNAME_PATTERN,
   setupTokensMatch
@@ -12,6 +15,7 @@ import { ownerExists } from "../../../lib/db";
 import {
   privateJson,
   readLimitedJson,
+  requestBodyErrorCode,
   sameOrigin
 } from "../../../lib/http";
 import { requireStrongSecret } from "../../../lib/env";
@@ -20,9 +24,9 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const setupSchema = z.object({
-  setupToken: z.string().min(32).max(512),
+  setupToken: z.string().min(MIN_SETUP_TOKEN_LENGTH).max(MAX_SETUP_TOKEN_LENGTH),
   username: z.string().min(MIN_USERNAME_LENGTH).max(MAX_USERNAME_LENGTH).regex(USERNAME_PATTERN),
-  email: z.email().max(254),
+  email: z.email().max(MAX_EMAIL_LENGTH),
   password: z.string().min(MIN_PASSWORD_LENGTH).max(MAX_PASSWORD_LENGTH)
 }).strict();
 
@@ -46,7 +50,7 @@ export async function POST(request: Request) {
   try {
     body = setupSchema.parse(await readLimitedJson(request, 8 * 1024));
   } catch (error) {
-    const tooLarge = error instanceof Error && error.message === "PAYLOAD_TOO_LARGE";
+    const tooLarge = requestBodyErrorCode(error) === "PAYLOAD_TOO_LARGE";
     return privateJson(
       { error: tooLarge ? "PAYLOAD_TOO_LARGE" : "INVALID_SETUP_REQUEST" },
       { status: tooLarge ? 413 : 400 }

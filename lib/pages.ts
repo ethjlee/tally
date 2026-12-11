@@ -1,3 +1,5 @@
+import { PRIVATE_CACHE_CONTROL } from "./http";
+
 type PageOptions = {
   title: string;
   heading: string;
@@ -36,7 +38,7 @@ export function securePage(options: PageOptions): Response {
 </html>`;
   return new Response(html, {
     headers: {
-      "Cache-Control": "private, no-store, max-age=0",
+      "Cache-Control": PRIVATE_CACHE_CONTROL,
       "Content-Type": "text/html; charset=utf-8"
     }
   });

@@ -1,8 +1,12 @@
 import {
+  MAX_EMAIL_LENGTH,
   MAX_PASSWORD_LENGTH,
+  MAX_SETUP_TOKEN_LENGTH,
   MAX_USERNAME_LENGTH,
   MIN_PASSWORD_LENGTH,
-  MIN_USERNAME_LENGTH
+  MIN_SETUP_TOKEN_LENGTH,
+  MIN_USERNAME_LENGTH,
+  USERNAME_CHARACTERS
 } from "../../lib/credentials";
 import { redirectTo } from "../../lib/http";
 import { ownerExists } from "../../lib/db";
@@ -29,17 +33,17 @@ export async function GET(request: Request) {
     <form id="setupForm" method="post" novalidate>
       <label for="setupToken">Setup token</label>
       <input id="setupToken" name="setupToken" type="password"
-        autocomplete="off" minlength="32" maxlength="512" required>
+        autocomplete="off" minlength="${MIN_SETUP_TOKEN_LENGTH}" maxlength="${MAX_SETUP_TOKEN_LENGTH}" required>
       <span class="field-help">Paste TALLY_SETUP_TOKEN from your Vercel environment.</span>
 
       <label for="username">Username</label>
       <input id="username" name="username" type="text" autocomplete="username"
-        autocapitalize="none" spellcheck="false" pattern="[A-Za-z0-9_]+"
+        autocapitalize="none" spellcheck="false" pattern="${USERNAME_CHARACTERS}"
         minlength="${MIN_USERNAME_LENGTH}" maxlength="${MAX_USERNAME_LENGTH}" required>
 
       <label for="email">Private account email</label>
       <input id="email" name="email" type="email" autocomplete="email"
-        autocapitalize="none" spellcheck="false" maxlength="254" required>
+        autocapitalize="none" spellcheck="false" maxlength="${MAX_EMAIL_LENGTH}" required>
       <span class="field-help">Stored in the auth database; never shown in the app. Automated email recovery is not configured.</span>
 
       <label for="password">Password</label>

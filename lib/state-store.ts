@@ -140,6 +140,7 @@ async function replaceState(
     writeValues
   );
 
+  // Keep the ten most recent prior revisions.
   await client.query(
     `DELETE FROM tally_state_history
       WHERE user_id = $1
@@ -167,6 +168,12 @@ export async function putCloudState(
     encrypted.authTag, encrypted.keyVersion, operationId
   ];
   const client = await getPool().connect();
+  // Ends the transaction without writing and reports what the cloud holds.
+  const unchanged = async (result: () => PutStateResult): Promise<PutStateResult> => {
+    await client.query("ROLLBACK");
+    return result();
+  };
+  const conflict = (state: CloudState): PutStateResult => ({ status: "conflict", current: state });
 
   try {
     await client.query("BEGIN");
@@ -184,39 +191,29 @@ export async function putCloudState(
       if (inserted.rows[0]) return await commitWrite(client, userId, operationId, inserted.rows[0]);
       current = await selectState(client, userId, true);
     }
-    if (!current) {
-      await client.query("ROLLBACK");
-      return { status: "conflict", current: stateFromRow(userId, null) };
-    }
+    if (!current) return await unchanged(() => conflict(stateFromRow(userId, null)));
+    const head = current;
 
-    const currentRevision = revisionNumber(current.revision);
-    if (current.last_operation_id === operationId) {
-      await client.query("ROLLBACK");
-      return writtenResult(current);
-    }
+    const currentRevision = revisionNumber(head.revision);
+    if (current.last_operation_id === operationId) return await unchanged(() => writtenResult(head));
     // A retry can arrive after newer commits have rotated out its snapshot.
     const receipts = await client.query<WriteReceipt>(
       `SELECT revision, updated_at FROM tally_state_operations WHERE user_id = $1 AND operation_id = $2`,
       [userId, operationId]
     );
-    if (receipts.rows[0]) {
-      await client.query("ROLLBACK");
-      return writtenResult(receipts.rows[0]);
-    }
-    if (currentRevision !== baseRevision) {
-      await client.query("ROLLBACK");
-      return { status: "conflict", current: stateFromRow(userId, current) };
-    }
+    const receipt = receipts.rows[0];
+    if (receipt) return await unchanged(() => writtenResult(receipt));
+    if (currentRevision !== baseRevision) return await unchanged(() => conflict(stateFromRow(userId, head)));
+    // An older client must not replace a ledger written in a newer schema.
     if (snapshot.schemaVersion < CURRENT_SNAPSHOT_VERSION) {
-      const cloud = stateFromRow(userId, current);
+      const cloud = stateFromRow(userId, head);
       if (cloud.snapshot && snapshot.schemaVersion < cloud.snapshot.schemaVersion) {
-        await client.query("ROLLBACK");
-        return { status: "conflict", current: cloud };
+        return await unchanged(() => conflict(cloud));
       }
     }
 
-    const receipt = await replaceState(client, userId, current, writeValues);
-    return await commitWrite(client, userId, operationId, receipt);
+    const written = await replaceState(client, userId, head, writeValues);
+    return await commitWrite(client, userId, operationId, written);
   } catch (error) {
     try {
       await client.query("ROLLBACK");

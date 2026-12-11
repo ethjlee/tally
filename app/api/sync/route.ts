@@ -2,6 +2,7 @@ import { ZodError } from "zod";
 import {
   privateJson,
   readLimitedJson,
+  requestBodyErrorCode,
   sameOrigin
 } from "../../../lib/http";
 import { logServerError } from "../../../lib/log";
@@ -60,11 +61,9 @@ export async function PUT(request: Request) {
     if (error instanceof ZodError) {
       return json({ error: "INVALID_SNAPSHOT" }, 400);
     }
-    if (error instanceof Error && error.message === "PAYLOAD_TOO_LARGE") {
-      return json({ error: "PAYLOAD_TOO_LARGE" }, 413);
-    }
-    if (error instanceof Error && error.message === "INVALID_JSON") {
-      return json({ error: "INVALID_JSON" }, 400);
+    const bodyError = requestBodyErrorCode(error);
+    if (bodyError) {
+      return json({ error: bodyError }, bodyError === "PAYLOAD_TOO_LARGE" ? 413 : 400);
     }
     logServerError("Cloud write failed:", error);
     return json({ error: "SYNC_FAILED" }, 500);

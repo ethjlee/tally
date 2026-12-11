@@ -145,12 +145,6 @@ const validateCollections = (sectionMode: "topic" | "legacy") => (
     }
   });
 };
-const data = z.object(dataShape).strict().superRefine(validateCollections("topic"));
-const dataV7 = z.object({
-  ...dataShape,
-  dailyBonuses: z.array(dailyBonus).max(SYNC_COLLECTION_LIMITS.dailyBonuses)
-}).strict().superRefine(validateCollections("topic"));
-
 const settingsBase = z.object({
   dailyBase: z.number().int().min(0).max(9_999),
   successThreshold: z.number().int().min(0).max(9_999),
@@ -175,16 +169,17 @@ const taskSortMode = z.enum([
   "points-desc",
   "points-asc"
 ]);
-const settings = settingsBase.extend({
-  taskSortModes: z.object({
-    habit: taskSortMode,
-    bonus: taskSortMode
-  }).strict()
-}).strict();
 const settingsV5 = settingsBase.extend({
   taskSortModes: z.object({
     good: taskSortMode,
     bad: taskSortMode,
+    bonus: taskSortMode
+  }).strict()
+}).strict();
+// Version 6 merged credit and debit sorting into one habit setting.
+const settingsV6 = settingsBase.extend({
+  taskSortModes: z.object({
+    habit: taskSortMode,
     bonus: taskSortMode
   }).strict()
 }).strict();
@@ -195,34 +190,10 @@ const snapshotEnvelope = z.object({
   revision: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER),
   writerId: id.nullable().optional()
 }).strict();
-const snapshotV6Schema = snapshotEnvelope.extend({ schemaVersion: z.literal(6), data, settings });
-const snapshotV7Schema = snapshotV6Schema.extend({
-  schemaVersion: z.literal(7),
-  data: dataV7
-}).strict();
 
 // Accept deployed snapshots so a new client can load them and write the current schema.
-const legacyDataV5 = z.object({
-  ...dataShape,
-  taskSections: z.array(taskSectionV5).max(SYNC_COLLECTION_LIMITS.taskSections)
-}).strict().superRefine(validateCollections("legacy"));
-const snapshotV5Schema = snapshotEnvelope.extend({
-  schemaVersion: z.literal(5),
-  data: legacyDataV5,
-  settings: settingsV5
-});
 
-const legacyDataV4 = z.object({
-  habits: z.array(habitV4).max(SYNC_COLLECTION_LIMITS.habits),
-  bonusTasks: z.array(bonusTaskV4).max(SYNC_COLLECTION_LIMITS.bonusTasks),
-  ...commonCollections
-}).strict().superRefine(validateCollections("legacy"));
-const snapshotV4Schema = snapshotEnvelope.extend({
-  schemaVersion: z.literal(4),
-  data: legacyDataV4,
-  settings: settingsV5
-});
-
+// Version 3: the original synced format, before manual ordering.
 const legacyHabitV3 = habitV4.omit({ order: true });
 const legacyBonusTaskV3 = bonusTaskV4.omit({ order: true });
 const legacyDataV3 = z.object({
@@ -237,10 +208,51 @@ const snapshotV3Schema = snapshotEnvelope.extend({
   settings: legacySettingsV3
 });
 
+// Version 4 added manual order and sort modes.
+const legacyDataV4 = z.object({
+  habits: z.array(habitV4).max(SYNC_COLLECTION_LIMITS.habits),
+  bonusTasks: z.array(bonusTaskV4).max(SYNC_COLLECTION_LIMITS.bonusTasks),
+  ...commonCollections
+}).strict().superRefine(validateCollections("legacy"));
+const snapshotV4Schema = snapshotEnvelope.extend({
+  schemaVersion: z.literal(4),
+  data: legacyDataV4,
+  settings: settingsV5
+});
+
+// Version 5 added task sections, kept separately for credits and debits.
+const legacyDataV5 = z.object({
+  ...dataShape,
+  taskSections: z.array(taskSectionV5).max(SYNC_COLLECTION_LIMITS.taskSections)
+}).strict().superRefine(validateCollections("legacy"));
+const snapshotV5Schema = snapshotEnvelope.extend({
+  schemaVersion: z.literal(5),
+  data: legacyDataV5,
+  settings: settingsV5
+});
+
+// Version 6 replaced them with habit topics shared by credits and debits.
+const dataV6 = z.object(dataShape).strict().superRefine(validateCollections("topic"));
+const snapshotV6Schema = snapshotEnvelope.extend({ schemaVersion: z.literal(6), data: dataV6, settings: settingsV6 });
+
+// Version 7 added automatic daily bonuses.
+const dataV7 = z.object({
+  ...dataShape,
+  dailyBonuses: z.array(dailyBonus).max(SYNC_COLLECTION_LIMITS.dailyBonuses)
+}).strict().superRefine(validateCollections("topic"));
+const snapshotV7Schema = snapshotV6Schema.extend({
+  schemaVersion: z.literal(7),
+  data: dataV7
+}).strict();
+
+// Version 8, the current schema, added travel pauses.
+const dataV8 = z.object({
+  ...dataV7.shape,
+  travelPauses: z.array(travelPause).max(SYNC_COLLECTION_LIMITS.travelPauses)
+}).strict().superRefine(validateCollections("topic"));
 const snapshotV8Schema = snapshotV7Schema.extend({
   schemaVersion: z.literal(CURRENT_SNAPSHOT_VERSION),
-  data: z.object({ ...dataV7.shape, travelPauses: z.array(travelPause).max(SYNC_COLLECTION_LIMITS.travelPauses) })
-    .strict().superRefine(validateCollections("topic"))
+  data: dataV8
 });
 
 export const snapshotSchema = z.discriminatedUnion("schemaVersion", [

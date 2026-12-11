@@ -1,5 +1,7 @@
+export const PRIVATE_CACHE_CONTROL = "private, no-store, max-age=0";
+
 export const PRIVATE_HEADERS = {
-  "Cache-Control": "private, no-store, max-age=0",
+  "Cache-Control": PRIVATE_CACHE_CONTROL,
   "Content-Type": "application/json; charset=utf-8",
   "Vary": "Cookie"
 } as const;
@@ -30,13 +32,27 @@ export function sameOrigin(request: Request): boolean {
   return true;
 }
 
+export type RequestBodyErrorCode = "PAYLOAD_TOO_LARGE" | "INVALID_JSON";
+
+/** Thrown by readLimitedJson; its message is the code, so routes can report it. */
+export class RequestBodyError extends Error {
+  constructor(readonly code: RequestBodyErrorCode) {
+    super(code);
+    this.name = "RequestBodyError";
+  }
+}
+
+export function requestBodyErrorCode(error: unknown): RequestBodyErrorCode | null {
+  return error instanceof RequestBodyError ? error.code : null;
+}
+
 export async function readLimitedJson(request: Request, maxBytes: number): Promise<unknown> {
   const declared = Number(request.headers.get("content-length") || "0");
   if (Number.isFinite(declared) && declared > maxBytes) {
-    throw new Error("PAYLOAD_TOO_LARGE");
+    throw new RequestBodyError("PAYLOAD_TOO_LARGE");
   }
   const reader = request.body?.getReader();
-  if (!reader) throw new Error("INVALID_JSON");
+  if (!reader) throw new RequestBodyError("INVALID_JSON");
   const decoder = new TextDecoder();
   const chunks: string[] = [];
   let bytes = 0;
@@ -47,7 +63,7 @@ export async function readLimitedJson(request: Request, maxBytes: number): Promi
       bytes += value.byteLength;
       if (bytes > maxBytes) {
         void reader.cancel().catch(() => {});
-        throw new Error("PAYLOAD_TOO_LARGE");
+        throw new RequestBodyError("PAYLOAD_TOO_LARGE");
       }
       chunks.push(decoder.decode(value, { stream: true }));
     }
@@ -58,6 +74,6 @@ export async function readLimitedJson(request: Request, maxBytes: number): Promi
   try {
     return JSON.parse(chunks.join(""));
   } catch {
-    throw new Error("INVALID_JSON");
+    throw new RequestBodyError("INVALID_JSON");
   }
 }
