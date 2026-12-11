@@ -184,6 +184,9 @@ function parseCsvRows(raw){
   }
   if(inQuotes) throw new Error('The CSV backup has an unclosed quoted field.');
   if(quoteClosed || field || row.length) finishRow();
+  // Editors often leave extra newlines at the end of a file. Those read as
+  // empty rows, which carry nothing, so they are dropped here.
+  while(rows.length && rows[rows.length - 1].length === 1 && rows[rows.length - 1][0] === '') rows.pop();
   return rows;
 }
 function csvBackupInteger(value, label, min, max){
@@ -227,8 +230,8 @@ export function parseFullCsvBackup(raw){
   }
   const records = rows.slice(1).map((values, index) => {
     const rowNumber = index + 2;
-    if(values.length !== headers.length) throw new Error(`Row ${rowNumber} has the wrong number of columns.`);
     if(values.every(value => value === '')) throw new Error(`Row ${rowNumber} is blank.`);
+    if(values.length !== headers.length) throw new Error(`Row ${rowNumber} has the wrong number of columns.`);
     return {
       rowNumber,
       values:Object.fromEntries(headers.map((header, column) => [header, values[column]]))

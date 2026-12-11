@@ -704,6 +704,13 @@ function setLedger({ start, entries = [], completedDays = [], milestones = [], d
   eq(cleanCsv.entries.length, 2, 'CSV backup round-trip preserves entries');
   eq(cleanCsv.milestones.length, 1, 'CSV backup round-trip preserves milestones');
   eq(cleanCsv.taskSortModes.habit, 'manual', 'CSV backup round-trip preserves habit sorting');
+  eq(window.parseFullCsvBackup(csv + '\r\n\r\n').entries.length, 2, 'CSV backup with blank lines at the end still imports');
+  eq(window.parseFullCsvBackup(csv.replace(/\r\n/g, '\n') + '\n').entries.length, 2, 'LF-only CSV backup with a blank line at the end still imports');
+  const csvLines = csv.split('\r\n');
+  const csvWithGap = [...csvLines.slice(0, 3), '', ...csvLines.slice(3)].join('\r\n');
+  let gapError = '';
+  try { window.parseFullCsvBackup(csvWithGap); } catch (error) { gapError = error.message; }
+  eq(gapError, 'Row 4 is blank.', 'A blank line inside a CSV backup is still rejected, by name');
 
   window.eval(`backupReminderDays = 0`);
   const csvNoReminder = window.parseFullCsvBackup(window.buildFullCsvBackup().text);
