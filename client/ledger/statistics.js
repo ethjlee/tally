@@ -107,7 +107,7 @@ export function computeStats(ledger = summarizeLedger()){
   const biggestDrains = [...drains.values()].sort((a, b) => a.points - b.points).slice(0, 3);
 
   return {
-    daysTracked, successRate, currentStreak, bestStreak,
+    daysTracked, successRate, successDays: successCount, startDate: statsStartKey(), currentStreak, bestStreak,
     bestDay: { date: bestDayDate, score: bestDayScore },
     worstDay: { date: worstDayDate, score: worstDayScore },
     netTotal, medianScore,

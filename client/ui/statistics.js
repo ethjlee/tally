@@ -1,4 +1,5 @@
 import { computeStats, computeTrends } from "../ledger/statistics.js";
+import { todayKey } from "../ledger/days.js";
 import { ledgerState } from "../state.js";
 import { escapeHtml } from "./dom.js";
 
@@ -15,29 +16,28 @@ export function renderStats(ledger){
   const dayLabel = date => new Date(date + 'T00:00:00').toLocaleDateString('en-US', { month:'short', day:'numeric' });
   const netTone = s.netTotal > 0 ? 'gain-tone' : s.netTotal < 0 ? 'loss-tone' : '';
   const netText = (s.netTotal > 0 ? '+' : '') + Math.round(s.netTotal).toLocaleString('en-US');
+  // The year only appears when the start date is not in the current ledger year.
+  const sinceLabel = new Date(s.startDate + 'T00:00:00').toLocaleDateString('en-US',
+    s.startDate.slice(0, 4) === todayKey().slice(0, 4) ? { month:'short', day:'numeric' } : { month:'short', day:'numeric', year:'numeric' });
   const trackedText = `${s.daysTracked} tracked day${s.daysTracked === 1 ? '' : 's'}`;
 
-  // Pass/fail tiles (days tracked, success rate) sit at 100% until the first
-  // failed day, so they carry no information. These show how the days actually
-  // scored. The streak stays because milestones are awarded from it.
+  // Most tiles show how the days actually scored. Success days are counts, not a
+  // percentage, so the denominator is visible. The streak is here because
+  // milestones are awarded from it.
   const singles = [
     [netText, `Net points · ${trackedText}`, netTone],
     [Math.round(s.medianScore), 'Typical day (median)', ''],
     [s.bestDay.score, `Best day · ${dayLabel(s.bestDay.date)}`, ''],
     [s.worstDay.score, `Worst day · ${dayLabel(s.worstDay.date)}`, ''],
+    [(s.currentStreak > 0 ? '🔥 ' : '') + s.currentStreak, `Success streak · best ${s.bestStreak}`, ''],
+    [`${s.successDays} / ${s.daysTracked}`, `Success days · since ${sinceLabel}`, ''],
   ];
 
-  let html = singles.map(([value, label, tone]) => `
+  const html = singles.map(([value, label, tone]) => `
     <div class="stat-tile">
       <div class="stat-value ${tone}">${value}</div>
       <div class="stat-label">${label}</div>
     </div>`).join('');
-
-  html += `
-    <div class="stat-tile wide">
-      <div class="stat-value">${s.currentStreak > 0 ? '🔥 ' : ''}${s.currentStreak}</div>
-      <div class="stat-label">Current success streak · best ${s.bestStreak}</div>
-    </div>`;
 
   el.innerHTML = html;
 

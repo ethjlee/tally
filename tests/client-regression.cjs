@@ -447,7 +447,10 @@ function setLedger({ start, entries = [], completedDays = [], milestones = [], d
   const statsText = window.document.getElementById('statsGrid').textContent;
   ok(statsText.includes('Net points · 2 tracked days') && statsText.includes('Typical day (median)'), 'Since-start tiles show net points and the typical day');
   ok(!statsText.includes('Success rate') && !statsText.includes('Days tracked'), 'Since-start tiles no longer show the always-100% pass/fail tiles');
-  ok(statsText.includes('Current success streak · best'), 'Since-start tiles keep the success streak that milestones use');
+  ok(statsText.includes('Success streak · best'), 'Since-start tiles keep the success streak that milestones use');
+  eq(stats.successDays, 2, 'Success days counts the tracked days at or above the threshold');
+  eq(stats.startDate, d1, 'Stats report the start date the counts run from');
+  ok(statsText.includes('2 / 2') && statsText.includes('Success days · since'), 'Since-start tiles show success days out of tracked days');
 
   // Paused days are skipped, not used up, so a long trip never empties an average.
   const dayAt = offset => window.addDaysToKey(today, offset);
@@ -1034,6 +1037,8 @@ function setLedger({ start, entries = [], completedDays = [], milestones = [], d
   const streaks = window.successStreaks(window.summarizeLedger());
   eq(streaks.map(streak => streak.length).join(), '3,2', 'Unknown days keep a streak going and a missed day ends it');
   eq(window.computeStats().bestStreak, 3, 'Since-start stats use the same streaks');
+  eq(window.computeStats().successDays, 5, 'Success days add up every run, not just the current one');
+  ok(window.computeStats().daysTracked > window.computeStats().successDays, 'A missed day stays out of the success days but in the tracked days');
   eq(window.computeStats().currentStreak, 0, 'A latest day below the threshold leaves no current streak');
   byId('streakList').querySelector(`[data-start="${dayBack(18)}"]`).click();
   eq(window.eval('historyRange'), 7, 'Opening a streak picks a range that fits it');
