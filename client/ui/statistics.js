@@ -1,5 +1,4 @@
 import { computeStats, computeTrends } from "../ledger/statistics.js";
-import { todayKey } from "../ledger/days.js";
 import { ledgerState } from "../state.js";
 import { escapeHtml } from "./dom.js";
 
@@ -17,9 +16,7 @@ export function renderStats(ledger){
 
   const netTone = s.netTotal > 0 ? 'gain-tone' : s.netTotal < 0 ? 'loss-tone' : '';
   const netText = (s.netTotal > 0 ? '+' : '') + Math.round(s.netTotal).toLocaleString('en-US');
-  // The year only appears when the start date is not in the current ledger year.
-  const sinceLabel = new Date(s.startDate + 'T00:00:00').toLocaleDateString('en-US',
-    s.startDate.slice(0, 4) === todayKey().slice(0, 4) ? { month:'short', day:'numeric' } : { month:'short', day:'numeric', year:'numeric' });
+  const sinceLabel = new Date(s.startDate + 'T00:00:00').toLocaleDateString('en-US', { month:'long', day:'numeric', year:'numeric' });
 
   // Most tiles show how the days actually scored. Success days are counts, not a
   // percentage, so the denominator is visible. The streak is here because
