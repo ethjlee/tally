@@ -2,16 +2,115 @@ import { addDaysToKey, calendarDaysInclusive, laterDateKey } from "../ledger/cal
 import { isValidDateKey } from "../../shared/ledger-contract.ts";
 import { pauseIntervals, pauseOn, statsStartKey, todayKey } from "../ledger/days.js";
 import { summarizeLedger } from "../ledger/scoring.js";
-import { averageScoreWindow } from "../ledger/statistics.js";
+import { averageScoreWindow, successStreaks } from "../ledger/statistics.js";
 import { ledgerState, viewState } from "../state.js";
 import { persistSettings } from "../storage/persistence.js";
 import { openDayActivity } from "./day.js";
+
+const PAGED_RANGES = [7, 14, 30, 90];
+// A touch held this long reads scores. A quicker sideways move changes period.
+const HOLD_MS = 250;
+const SWIPE_PX = 48;
+
+// Opening a past streak borrows a range without changing the saved setting.
+function shownRange(){
+  return viewState.historyRange || ledgerState.historyRangeDays;
+}
+
+// Pages are counted back from today. The oldest one stops at the statistics
+// start date, so it stays as wide as the others.
+function historyWindow(){
+  const today = todayKey();
+  const first = statsStartKey();
+  if(shownRange() === 'all') return { start:first, end:today, olderEnd:null, newerEnd:null };
+  const size = Number(shownRange());
+  const firstPageEnd = addDaysToKey(first, size - 1);
+  const oldestEnd = firstPageEnd < today ? firstPageEnd : today;
+  let end = viewState.historyEnd || today;
+  if(end > today) end = today;
+  if(end < oldestEnd) end = oldestEnd;
+  const back = calendarDaysInclusive(end, today) - 1;
+  const pageEnd = page => addDaysToKey(today, -page * size);
+  return {
+    start:laterDateKey(first, addDaysToKey(end, -(size - 1))),
+    end,
+    olderEnd:end > oldestEnd ? laterDateKey(oldestEnd, pageEnd(Math.floor(back / size) + 1)) : null,
+    newerEnd:back > 0 ? pageEnd(Math.ceil(back / size) - 1) : null
+  };
+}
+
+function setHistoryEnd(end){
+  viewState.historyEnd = end < todayKey() ? end : null;
+}
+export function pageHistory(offset){
+  const direction = Number(offset) < 0 ? -1 : 1;
+  const view = historyWindow();
+  const end = direction < 0 ? view.olderEnd : view.newerEnd;
+  if(!end) return;
+  setHistoryEnd(end);
+  viewState.historyStreak = null;
+  viewState.selectedHistoryDate = null;
+  renderHistory();
+  document.querySelector('#historyChart .line-chart')?.classList.add(direction < 0 ? 'from-older' : 'from-newer');
+}
+export function showLatestHistory(){
+  viewState.historyEnd = viewState.historyRange = viewState.historyStreak = viewState.selectedHistoryDate = null;
+  renderHistory();
+}
+export function showStreak(start, end){
+  if(!isValidDateKey(start) || !isValidDateKey(end) || start > end) return;
+  const length = calendarDaysInclusive(start, end);
+  const range = PAGED_RANGES.find(days => days >= length) || 'all';
+  viewState.historyRange = range;
+  viewState.historyStreak = { start, end };
+  viewState.selectedHistoryDate = end;
+  // Center the streak where there is room on both sides.
+  if(range !== 'all') setHistoryEnd(addDaysToKey(end, Math.floor((range - length) / 2)));
+  renderHistory();
+  document.getElementById('historyNav').scrollIntoView?.({ block:'center' });
+}
+
+function shortDate(date, withYear){
+  return new Date(date + 'T12:00:00').toLocaleDateString('en-US',
+    withYear ? { month:'short', day:'numeric', year:'numeric' } : { month:'short', day:'numeric' });
+}
+function dateSpan(start, end){
+  const thisYear = todayKey().slice(0, 4);
+  const withYear = start.slice(0, 4) !== thisYear || end.slice(0, 4) !== thisYear;
+  return start === end ? shortDate(start, withYear) : `${shortDate(start, withYear)} – ${shortDate(end, withYear)}`;
+}
+
+function renderHistoryNav(view, scores){
+  const tracked = scores.filter(score => score !== null);
+  const average = tracked.length ? Math.round(tracked.reduce((sum, score) => sum + score, 0) / tracked.length) : null;
+  document.getElementById('historyPeriodLabel').textContent = dateSpan(view.start, view.end);
+  document.getElementById('historyPeriodSummary').textContent =
+    average === null ? 'No tracked days' : `Average ${average} · ${tracked.length} tracked`;
+  document.getElementById('historyOlderBtn').disabled = !view.olderEnd;
+  document.getElementById('historyNewerBtn').disabled = !view.newerEnd;
+  document.getElementById('historyLatestBtn').disabled = !view.newerEnd && !viewState.historyRange;
+}
+
+function renderStreaks(ledger){
+  const streaks = successStreaks(ledger).filter(streak => streak.length >= 2);
+  const lastTracked = ledger.dates[ledger.dates.length - 1];
+  const best = Math.max(0, ...streaks.map(streak => streak.length));
+  document.getElementById('streakCount').textContent = streaks.length || '';
+  document.getElementById('streakList').innerHTML = streaks.reverse().map(streak => {
+    const tags = [streak.end === lastTracked ? 'Current' : '', streak.length === best ? 'Best' : ''].filter(Boolean).join(' · ');
+    const shown = viewState.historyStreak?.start === streak.start && viewState.historyStreak?.end === streak.end;
+    return `<button type="button" class="streak-row${shown ? ' active' : ''}" data-action="show-streak" data-start="${streak.start}" data-end="${streak.end}">
+      <span class="streak-length mono">${streak.length} days</span>
+      <span class="streak-copy"><span>${dateSpan(streak.start, streak.end)}</span><span class="streak-sub">Average ${Math.round(streak.total / streak.length)}${tags ? ` · ${tags}` : ''}</span></span>
+    </button>`;
+  }).join('') || '<div class="empty">Two or more successful days in a row will show up here.</div>';
+}
 
 function renderRangeButtons(){
   const wrap = document.getElementById('rangeSelect');
   const opts = [7, 14, 30, 90, 'all'];
   wrap.innerHTML = opts.map(value =>
-    `<button type="button" class="${value === ledgerState.historyRangeDays ? 'active' : ''}" data-action="set-range" data-days="${value}">${value === 'all' ? 'ALL' : `${value}D`}</button>`
+    `<button type="button" class="${value === shownRange() ? 'active' : ''}" data-action="set-range" data-days="${value}">${value === 'all' ? 'ALL' : `${value}D`}</button>`
   ).join('');
 }
 
@@ -39,21 +138,14 @@ export function jumpToExactDate(){
 export function setHistoryRange(value){
   const range = value === 'all' ? 'all' : Number(value);
   if(![7,14,30,90,'all'].includes(range)) return;
+  viewState.historyRange = viewState.historyStreak = null;
   ledgerState.historyRangeDays = range;
   persistSettings();
   renderHistory();
 }
 
-function historyDaysForRange(){
-  const today = todayKey();
-  const desiredStart = ledgerState.historyRangeDays === 'all'
-    ? statsStartKey()
-    : addDaysToKey(today, -(Number(ledgerState.historyRangeDays) - 1));
-  const start = laterDateKey(statsStartKey(), desiredStart);
-  const rangeDays = calendarDaysInclusive(start, today);
-  const days = [];
-  for(let i = rangeDays - 1; i >= 0; i--) days.push(addDaysToKey(today, -i));
-  return days;
+function daysInWindow({ start, end }){
+  return Array.from({ length:calendarDaysInclusive(start, end) }, (_, i) => addDaysToKey(start, i));
 }
 
 function renderHistoryAverages(ledger){
@@ -79,7 +171,7 @@ function chartStepForDeviation(maxDeviation){
 }
 
 // edgeShare widens the hover area by half a bar on each side of the bar graph.
-function bindChartPreview(svg, days, showDay, selectDay, restoreSelection, edgeShare = 0){
+function bindChartPreview(svg, days, showDay, selectDay, restoreSelection, view, edgeShare = 0){
   const plot = svg.querySelector('.chart-plot');
   let press = null;
   let suppressClick = false;
@@ -94,6 +186,10 @@ function bindChartPreview(svg, days, showDay, selectDay, restoreSelection, edgeS
     const fraction = Math.max(0, Math.min(1, (event.clientX - bounds.left) / bounds.width));
     return Math.round(fraction * (days.length - 1));
   }
+  const canPage = !!(view.olderEnd || view.newerEnd);
+  const held = event => canPage && event.timeStamp - press.startedAt >= HOLD_MS;
+  // Dragging right pulls earlier days into view.
+  const pageEndFor = distance => distance > 0 ? view.olderEnd : view.newerEnd;
 
   svg.addEventListener('pointerdown', event => {
     if(event.isPrimary === false || event.button !== 0) return;
@@ -102,7 +198,7 @@ function bindChartPreview(svg, days, showDay, selectDay, restoreSelection, edgeS
     const hitDate = event.target.closest('[data-action="open-day"]')?.dataset.date;
     const index = hitDate ? days.indexOf(hitDate) : dayAt(event);
     if(index === null || index < 0) return;
-    press = { id:event.pointerId, x:event.clientX, y:event.clientY, startedAt:event.timeStamp, index, dragging:false };
+    press = { id:event.pointerId, x:event.clientX, y:event.clientY, startedAt:event.timeStamp, index, mode:null };
     event.target.setPointerCapture?.(event.pointerId);
     showDay(index);
   });
@@ -115,12 +211,21 @@ function bindChartPreview(svg, days, showDay, selectDay, restoreSelection, edgeS
       return;
     }
     if(!press || press.id !== event.pointerId) return;
-    if(!press.dragging){
-      const horizontal = Math.abs(event.clientX - press.x);
+    const distance = event.clientX - press.x;
+    if(!press.mode){
+      const horizontal = Math.abs(distance);
       const vertical = Math.abs(event.clientY - press.y);
-      if(Math.max(horizontal, vertical) > 8) suppressClick = true;
-      if(horizontal <= 8 || horizontal < vertical) return;
-      press.dragging = true;
+      if(Math.max(horizontal, vertical) <= 8) return;
+      suppressClick = true;
+      if(held(event)) press.mode = 'read';
+      else if(horizontal < vertical) return;
+      else press.mode = canPage ? 'swipe' : 'read';
+      if(press.mode === 'swipe') restoreSelection();
+    }
+    if(press.mode === 'swipe'){
+      // The graph follows the finger, and resists where there is nothing more to show.
+      svg.style.transform = `translateX(${pageEndFor(distance) ? distance : distance / 5}px)`;
+      return;
     }
     const index = dayAt(event, true);
     if(index !== null){
@@ -130,15 +235,27 @@ function bindChartPreview(svg, days, showDay, selectDay, restoreSelection, edgeS
   });
   svg.addEventListener('pointerup', event => {
     if(!press || press.id !== event.pointerId) return;
-    if(event.timeStamp - press.startedAt >= 350) suppressClick = true;
-    selectDay(press.index);
+    const { mode, index, startedAt } = press;
+    const distance = event.clientX - press.x;
     press = null;
+    svg.style.transform = '';
+    if(mode === 'swipe'){
+      if(Math.abs(distance) >= SWIPE_PX && pageEndFor(distance)) pageHistory(distance > 0 ? -1 : 1);
+      return;
+    }
+    if(event.timeStamp - startedAt >= 350) suppressClick = true;
+    selectDay(index);
   });
   function cancelPress(event){
     if(!press || press.id !== event.pointerId) return;
     press = null;
+    svg.style.transform = '';
     restoreSelection();
   }
+  // Stop the page from scrolling while a held finger reads scores.
+  svg.addEventListener('touchmove', event => {
+    if(press && (press.mode === 'read' || (!press.mode && held(event)))) event.preventDefault();
+  }, { passive:false });
   svg.addEventListener('pointercancel', cancelPress);
   svg.addEventListener('lostpointercapture', cancelPress);
   svg.addEventListener('pointerleave', event => {
@@ -162,7 +279,9 @@ export function renderHistory(ledger = summarizeLedger()){
   const { manualByDate, byDate, dates:trackedSeq } = ledger;
   renderHistoryAverages(ledger);
 
-  const days = historyDaysForRange();
+  const view = historyWindow();
+  const range = shownRange();
+  const days = daysInWindow(view);
   if(!viewState.selectedHistoryDate || !days.includes(viewState.selectedHistoryDate)){
     viewState.selectedHistoryDate = days[days.length - 1];
   }
@@ -181,7 +300,9 @@ export function renderHistory(ledger = summarizeLedger()){
   }
   const rolling = days.map((d, index) =>
     tracked[index] && rollingByDate[d] !== undefined ? rollingByDate[d] : null);
-  const showAverage = ledgerState.historyRangeDays === 'all' || Number(ledgerState.historyRangeDays) >= 14;
+  const showAverage = range === 'all' || range >= 14;
+  renderHistoryNav(view, scores);
+  renderStreaks(ledger);
   let maxDeviation = 10;
   for(const series of showAverage ? [scores, rolling] : [scores]){
     for(const value of series){
@@ -195,7 +316,7 @@ export function renderHistory(ledger = summarizeLedger()){
   const W = 360, H = 210, gridLeft = 38, right = 8, top = 9, bottom = 25;
   const gridRight = W - right;
   // Short ranges draw one bar per day. Points move in by half a bar so the end bars fit.
-  const showBars = ledgerState.historyRangeDays !== 'all' && Number(ledgerState.historyRangeDays) <= 30;
+  const showBars = range !== 'all' && range <= 30;
   const slot = (gridRight - gridLeft) / days.length;
   const inset = showBars && days.length > 1 ? slot / 2 : 0;
   const left = gridLeft + inset;
@@ -238,13 +359,15 @@ export function renderHistory(ledger = summarizeLedger()){
   };
   const firstDay = days[0], lastDay = days[days.length - 1];
   const halfDayWidth = plotW / Math.max(1, days.length - 1) / 2;
-  const pauseBands = pauseIntervals.filter(range => range.start <= lastDay && range.end >= firstDay).map(range => {
+  const bandsFor = (ranges, className) => ranges.filter(range => range.start <= lastDay && range.end >= firstDay).map(range => {
     const start = laterDateKey(range.start, firstDay);
     const end = range.end < lastDay ? range.end : lastDay;
     const x = Math.max(gridLeft, xFor(calendarDaysInclusive(firstDay, start) - 1) - halfDayWidth);
     const edge = Math.min(gridRight, xFor(calendarDaysInclusive(firstDay, end) - 1) + halfDayWidth);
-    return `<rect class="chart-paused" x="${x}" y="${top}" width="${edge - x}" height="${plotH}"></rect>`;
+    return `<rect class="${className}" x="${x}" y="${top}" width="${edge - x}" height="${plotH}"></rect>`;
   }).join('');
+  const pauseBands = bandsFor(pauseIntervals, 'chart-paused');
+  const streakBand = viewState.historyStreak ? bandsFor([viewState.historyStreak], 'chart-streak') : '';
   const scoreGapPath = pathAcrossUnknownGaps(scores);
   const averageGapPath = showAverage ? pathAcrossUnknownGaps(rolling) : '';
 
@@ -263,7 +386,9 @@ export function renderHistory(ledger = summarizeLedger()){
     const label = days.length > 180
       ? date.toLocaleDateString('en-US', { month:'short', year:'2-digit' })
       : date.toLocaleDateString('en-US', { month:'numeric', day:'numeric' });
-    return `<text class="chart-axis-label" x="${xFor(i)}" y="${H - 7}" text-anchor="${showBars ? 'middle' : i === 0 ? 'start' : i === days.length - 1 ? 'end' : 'middle'}">${label}</text>`;
+    // A date centered under the last bar would run off the right edge.
+    const x = showBars ? Math.min(xFor(i), W - 16) : xFor(i);
+    return `<text class="chart-axis-label" x="${x}" y="${H - 7}" text-anchor="${showBars ? 'middle' : i === 0 ? 'start' : i === days.length - 1 ? 'end' : 'middle'}">${label}</text>`;
   }).join('');
 
   const markerIndexes = [];
@@ -315,6 +440,7 @@ export function renderHistory(ledger = summarizeLedger()){
   </div>
   <svg class="line-chart${showBars ? ' bars' : ''}" viewBox="0 0 ${W} ${H}" role="group" aria-label="Tracked daily score history since ${statsStartKey()}. Unknown days are omitted.">
     <rect class="chart-plot" x="${left}" y="${top}" width="${plotW}" height="${plotH}" fill="transparent"></rect>
+    ${streakBand}
     ${pauseBands}
     ${yGrid}
     ${xLabels}
@@ -333,10 +459,13 @@ export function renderHistory(ledger = summarizeLedger()){
     <span class="legend-item"><span class="legend-swatch${showBars ? ' bar' : ''}"></span>Daily score</span>
     ${showAverage ? `<span class="legend-item"><span class="legend-swatch average"></span>7 tracked-day moving average</span>` : ''}
     ${pauseBands ? '<span class="legend-item"><span class="legend-swatch paused"></span>Travel pause</span>' : ''}
+    ${streakBand ? '<span class="legend-item"><span class="legend-swatch streak"></span>Selected streak</span>' : ''}
     ${scoreGapPath ? `<span class="legend-item"><span class="legend-swatch gap"></span>Unknown gap</span>` : ''}
     <span class="legend-item"><span class="legend-swatch baseline"></span>Baseline</span>
   </div>
-  <div class="chart-hint">Hover or drag across the graph to see scores. Tap a point for details.</div>`;
+  <div class="chart-hint">${view.olderEnd || view.newerEnd
+    ? 'Swipe or use ‹ › for other periods. Hover, or hold then drag, to see scores. Tap a point for details.'
+    : 'Hover or drag across the graph to see scores. Tap a point for details.'}</div>`;
 
   const svg = el.querySelector('svg');
   const guide = svg.querySelector('.chart-selected-guide');
@@ -367,7 +496,7 @@ export function renderHistory(ledger = summarizeLedger()){
   bindChartPreview(svg, days, showDay, index => {
     selectedIndex = index;
     viewState.selectedHistoryDate = days[index];
-  }, () => showDay(selectedIndex), inset && inset / plotW);
+  }, () => showDay(selectedIndex), view, inset && inset / plotW);
 
   let successCount = 0, trackedCount = 0;
   days.forEach((d, i) => {

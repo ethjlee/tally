@@ -162,9 +162,19 @@
           <div id="historyAverages"></div>
           <div class="history-main">
           <div class="range-select" id="rangeSelect"></div>
+          <div class="ledger-navigator history-nav" id="historyNav">
+            <button type="button" class="ledger-nav-button" id="historyOlderBtn" data-action="page-history" data-offset="-1" aria-label="Earlier period">‹</button>
+            <div class="history-period" aria-live="polite"><strong id="historyPeriodLabel"></strong><span id="historyPeriodSummary"></span></div>
+            <button type="button" class="ledger-nav-button" id="historyNewerBtn" data-action="page-history" data-offset="1" aria-label="Later period">›</button>
+            <button type="button" class="ledger-today-button" id="historyLatestBtn" data-action="latest-history">Latest</button>
+          </div>
           <div class="history-chart-wrap" id="historyChartWrap">
             <div class="history-chart" id="historyChart"></div>
           </div>
+          <details class="streaks">
+            <summary>Past streaks <span class="mono" id="streakCount"></span></summary>
+            <div id="streakList"></div>
+          </details>
           </div>
           <div class="history-side">
           <div class="date-jump">
@@ -593,6 +603,6 @@
   </div>
 </div>
 
-<script src="/tally-v21.js" defer></script>
+<script src="/tally-v22.js" defer></script>
 </body>
 </html>

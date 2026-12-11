@@ -44,7 +44,7 @@ import {
   openNewEntryModal,
   saveEditedEntry
 } from "./ui/entry-editor.js";
-import { jumpToExactDate, setHistoryRange } from "./ui/history.js";
+import { jumpToExactDate, pageHistory, setHistoryRange, showLatestHistory, showStreak } from "./ui/history.js";
 import { switchView } from "./ui/render.js";
 import {
   clearLedgerData,
@@ -217,6 +217,9 @@ document.addEventListener('click', event => {
     case 'undo': undoFromToast(); break;
     case 'remove-entry': deleteEntry(id, true); break;
     case 'set-range': setHistoryRange(target.dataset.days); break;
+    case 'page-history': pageHistory(target.dataset.offset); break;
+    case 'latest-history': showLatestHistory(); break;
+    case 'show-streak': showStreak(target.dataset.start, target.dataset.end); break;
     case 'jump-date': jumpToExactDate(); break;
     case 'open-day': openDayActivity(target.dataset.date); break;
     case 'close-day': closeDayActivity(); break;

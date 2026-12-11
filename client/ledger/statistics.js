@@ -24,36 +24,46 @@ function dailyTotalsByDate(end = todayKey()){
   return summarizeLedger(end).byDate;
 }
 
+// Runs of successful tracked days. Unknown and paused days are absent from
+// `dates`, so they neither extend nor break a run, matching milestone awards.
+export function successStreaks({ manualByDate, byDate, dates }){
+  const streaks = [];
+  let run = null;
+  for(const date of dates){
+    if(ledgerState.dailyBase + (manualByDate[date] || 0) < ledgerState.successThreshold){
+      run = null;
+      continue;
+    }
+    if(!run) streaks.push(run = { start:date, end:date, length:0, total:0 });
+    run.end = date;
+    run.length++;
+    run.total += ledgerState.dailyBase + (byDate[date] || 0);
+  }
+  return streaks;
+}
+
 export function computeStats(ledger = summarizeLedger()){
-  const { manualByDate, byDate, dates, end, bonusDates, milestoneAwards } = ledger;
+  const { byDate, dates, end, bonusDates, milestoneAwards } = ledger;
   const daysTracked = dates.length;
 
   if(daysTracked === 0){
     return { daysTracked: 0 };
   }
 
-  let successCount = 0, run = 0, bestStreak = 0;
+  const streaks = successStreaks(ledger);
+  const successCount = streaks.reduce((sum, streak) => sum + streak.length, 0);
+  const bestStreak = Math.max(0, ...streaks.map(streak => streak.length));
+  // Unknown days pause the streak until another tracked day advances or resets
+  // it, so the run through the most recent tracked day is the current one.
+  const latest = streaks[streaks.length - 1];
+  const currentStreak = latest?.end === dates[dates.length - 1] ? latest.length : 0;
+  const successRate = Math.round((successCount / daysTracked) * 100);
+
   let bestDayScore = -Infinity, bestDayDate = dates[0];
   for(const d of dates){
-    // Success streaks count consecutive successful tracked days, matching milestone
-    // awards. Unknown calendar days are absent from `dates`, so they pause the run.
-    // Only a tracked unsuccessful day resets it.
     const score = ledgerState.dailyBase + (byDate[d] || 0);
-    const success = ledgerState.dailyBase + (manualByDate[d] || 0) >= ledgerState.successThreshold;
-    if(success){
-      successCount++;
-      run++;
-      bestStreak = Math.max(bestStreak, run);
-    }else{
-      run = 0;
-    }
     if(score > bestDayScore){ bestDayScore = score; bestDayDate = d; }
   }
-  const successRate = Math.round((successCount / daysTracked) * 100);
-  // Unknown days pause the streak indefinitely until another tracked day either
-  // advances it or resets it, so the run through the most recent tracked day remains
-  // the current streak.
-  const currentStreak = run;
 
   const gains = new Map();
   const drains = new Map();

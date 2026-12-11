@@ -46,6 +46,11 @@
   .tabular{ font-variant-numeric:tabular-nums; font-feature-settings:"tnum" 1; }
 
   a, button, input, select{ font-family:inherit; }
+  /* iOS styles date fields as menu buttons, which can push them past their
+     container. Dropping that appearance makes the width and padding hold. */
+  input[type="date"]{ -webkit-appearance:none; appearance:none; min-width:0; max-width:100%; }
+  /* Without it, an empty date field collapses on iOS. */
+  input[type="date"]::-webkit-date-and-time-value{ min-height:1.5em; }
   button{ cursor:pointer; }
 
   :focus-visible{
@@ -405,6 +410,35 @@
   }
   .date-jump-status{ grid-column:1 / -1; min-height:14px; color:var(--loss); font-size:12px; }
   .history-rate{ font-size:12px; color:var(--muted); }
+  .history-nav{ margin-top:8px; }
+  .history-nav :is(.ledger-nav-button, .ledger-today-button){ background:var(--ink); }
+  .history-period{ min-width:0; text-align:center; }
+  .history-period strong{ display:block; font-size:14px; font-weight:650; }
+  .history-period span{ display:block; margin-top:1px; color:var(--muted); font-size:11px; }
+  .line-chart.from-older{ animation:from-older .18s ease-out; }
+  .line-chart.from-newer{ animation:from-newer .18s ease-out; }
+  @keyframes from-older{ from{ transform:translateX(-32px); opacity:.3; } }
+  @keyframes from-newer{ from{ transform:translateX(32px); opacity:.3; } }
+  @media (prefers-reduced-motion:reduce){
+    .line-chart:is(.from-older, .from-newer){ animation:none; }
+  }
+  .chart-streak{ fill:var(--gain); opacity:.16; pointer-events:none; }
+  .legend-swatch.streak{ border:0; height:8px; background:var(--gain); opacity:.4; }
+  .streaks{ margin-top:12px; border-top:1px solid var(--line); }
+  .streaks > summary{
+    min-height:44px; display:flex; align-items:center; gap:8px; cursor:pointer;
+    font-size:13px; font-weight:700; color:var(--gain-text);
+  }
+  .streaks > summary span{ color:var(--muted); font-weight:400; }
+  #streakList{ max-height:264px; overflow-y:auto; }
+  .streak-row{
+    width:100%; min-height:52px; display:flex; align-items:center; gap:12px; padding:6px 8px;
+    border:0; border-radius:10px; background:none; color:var(--ivory); text-align:left; font-size:13px;
+  }
+  .streak-row.active{ background:var(--gain-soft); }
+  .streak-length{ flex:none; min-width:68px; font-size:15px; font-weight:700; color:var(--gain-text); }
+  .streak-copy{ min-width:0; }
+  .streak-sub{ display:block; margin-top:2px; color:var(--muted); font-size:11px; }
   .line-chart{ display:block; width:100%; height:220px; overflow:visible; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; }
   .chart-hint{ margin:8px 2px 0; color:var(--muted); font-size:11px; line-height:1.4; }
   .chart-grid{ stroke:var(--line); stroke-width:1; vector-effect:non-scaling-stroke; }
@@ -663,7 +697,7 @@
   .segmented button.active.bad{ background:var(--loss-soft); color:var(--loss); }
 
   .modal-actions{
-    display:flex; gap:10px; margin-top:22px;
+    display:flex; flex-wrap:wrap; gap:10px; margin-top:22px;
   }
   .btn{
     flex:1; min-height:46px; padding:10px 12px; border-radius:12px; border:none;

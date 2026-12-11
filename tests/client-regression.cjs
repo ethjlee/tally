@@ -947,6 +947,66 @@ function setLedger({ start, entries = [], completedDays = [], milestones = [], d
   eq(window.eval('selectedDayKey'), d1, 'Clicking a visible dot opens its own activity');
   window.closeDayActivity();
 
+  // Browsing earlier periods and past streaks.
+  const dayBack = n => window.addDaysToKey(today, -n);
+  const creditOn = (n, points) => ({ id:`past_${n}`, date:dayBack(n), name:'Credit', type:'good', points, ts:n });
+  setLedger({
+    start:dayBack(19), threshold:110,
+    entries:[...[18, 17, 16].map(n => creditOn(n, 20)), creditOn(15, 0), creditOn(9, 30), creditOn(8, 30), creditOn(0, 5)]
+  });
+  window.eval('historyRangeDays = 7; selectedHistoryDate = null; showLatestHistory()');
+  const byId = id => window.document.getElementById(id);
+  const shownDays = () => [...window.document.querySelectorAll('#historyChart .chart-hit')].map(hit => hit.dataset.date);
+  ok(byId('historyNewerBtn').disabled && !byId('historyOlderBtn').disabled, 'The latest period can only page back');
+  window.pageHistory(-1);
+  eq(window.eval('historyEnd'), dayBack(7), 'Paging back moves one whole range');
+  ok(shownDays().every(date => date >= dayBack(13) && date <= dayBack(7)), 'The earlier period shows only its own days');
+  window.pageHistory(-1);
+  eq(window.eval('historyEnd'), dayBack(13), 'The oldest period stays a full range from the start date');
+  ok(byId('historyOlderBtn').disabled, 'Paging stops at the statistics start date');
+  window.pageHistory(1);
+  eq(window.eval('historyEnd'), dayBack(7), 'Paging forward returns to the same period');
+  window.pageHistory(1);
+  eq(window.eval('historyEnd'), null, 'The newest period follows today again');
+
+  function swipe(distance, { held = false } = {}){
+    window.eval('selectedDayKey = null');
+    const svg = window.document.querySelector('.line-chart');
+    svg.querySelector('.chart-plot').getBoundingClientRect = () => ({ left:40, right:240, top:10, bottom:210, width:200 });
+    const target = svg.querySelector('.chart-plot');
+    for(const [type, x, time] of [['pointerdown', 100, 1000], ['pointermove', 100 + distance, held ? 1400 : 1050], ['pointerup', 100 + distance, held ? 1500 : 1100]]){
+      const event = new window.MouseEvent(type, { bubbles:true, clientX:x, clientY:50 });
+      Object.assign(event, { pointerType:'touch', pointerId:1, isPrimary:true });
+      Object.defineProperty(event, 'timeStamp', { value:time });
+      target.dispatchEvent(event);
+    }
+  }
+  swipe(30);
+  eq(window.eval('historyEnd'), null, 'A short sideways nudge stays on the same period');
+  swipe(90, { held:true });
+  eq(window.eval('historyEnd'), null, 'Holding before dragging reads scores instead of paging');
+  swipe(90);
+  eq(window.eval('historyEnd'), dayBack(7), 'Swiping right shows the earlier period');
+  eq(window.eval('selectedDayKey'), null, 'Swiping does not open day details');
+  swipe(-90);
+  eq(window.eval('historyEnd'), null, 'Swiping left returns to the later period');
+
+  const streaks = window.successStreaks(window.summarizeLedger());
+  eq(streaks.map(streak => streak.length).join(), '3,2', 'Unknown days keep a streak going and a missed day ends it');
+  eq(window.computeStats().bestStreak, 3, 'Since-start stats use the same streaks');
+  eq(window.computeStats().currentStreak, 0, 'A latest day below the threshold leaves no current streak');
+  byId('streakList').querySelector(`[data-start="${dayBack(18)}"]`).click();
+  eq(window.eval('historyRange'), 7, 'Opening a streak picks a range that fits it');
+  ok(shownDays().includes(dayBack(18)) && shownDays().includes(dayBack(16)), 'The whole streak is in view');
+  ok(window.document.querySelector('.chart-streak'), 'The chosen streak is highlighted');
+  window.setHistoryRange('30');
+  eq(window.eval('historyStreak'), null, 'Choosing a range clears the streak highlight');
+  byId('streakList').querySelector('.streak-row').click();
+  eq(window.eval('historyRangeDays'), 30, 'Opening a streak leaves the saved range alone');
+  window.showLatestHistory();
+  eq(window.eval('historyRange'), null, 'Latest restores the saved range');
+  window.eval('historyRangeDays = 7');
+
   const tripStart = window.addDaysToKey(today, -3);
   const beforeTrip = window.addDaysToKey(today, -4);
   setLedger({

@@ -127,6 +127,12 @@ your entries and skips those dates for points, streaks, statistics, and rewards.
 Editing or removing a pause recalculates history. Trips sync across devices and
 are included in complete JSON and CSV backups.
 
+In **Insights → History**, swipe the graph or use **‹ ›** to move back or forward
+by the selected range, and **Latest** to return to today. A quick sideways swipe
+changes the period; touch and hold, then drag, to read daily scores. **Past
+streaks** lists every run of two or more successful days. Open one to see it
+highlighted on the graph, without changing your saved range.
+
 ## Updating
 
 Vercel production builds apply the database migration after compiling, whether
