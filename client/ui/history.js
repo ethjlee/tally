@@ -95,15 +95,17 @@ function renderHistoryNav(view, scores){
 
 function renderStreaks(ledger, earlier){
   // Counted apart, so the start date never lengthens or shortens a current streak.
-  const streaks = [...successStreaks(earlier), ...successStreaks(ledger)].filter(streak => streak.length >= 2);
+  const current = successStreaks(ledger);
+  const streaks = [...successStreaks(earlier), ...current].filter(streak => streak.length >= 2);
   const statsStart = statsStartKey();
   const lastTracked = ledger.dates[ledger.dates.length - 1];
-  const best = Math.max(0, ...streaks.map(streak => streak.length));
+  // Best matches the Stats tab, which counts only streaks since the start date.
+  const best = Math.max(0, ...current.map(streak => streak.length));
   document.getElementById('streakCount').textContent = streaks.length || '';
   document.getElementById('streakList').innerHTML = streaks.reverse().map(streak => {
     const tags = [
       streak.end === lastTracked ? 'Current' : '',
-      streak.length === best ? 'Best' : '',
+      streak.end >= statsStart && streak.length === best ? 'Best' : '',
       streak.end < statsStart ? 'Before start date' : ''
     ].filter(Boolean).join(' · ');
     const shown = viewState.historyStreak?.start === streak.start && viewState.historyStreak?.end === streak.end;
