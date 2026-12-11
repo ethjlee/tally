@@ -153,7 +153,7 @@ document.addEventListener('click', event => {
   const action = target.dataset.action;
   const id = target.dataset.id;
   switch(action){
-    case 'open-travel': openTravel(target.dataset.date || (viewState.activeView === 'today' ? activeLedgerDate() : viewState.selectedHistoryDate || todayKey())); break;
+    case 'open-travel': openTravel(target.dataset.date || activeLedgerDate()); break;
     case 'new-travel': editTravelPause(null); break;
     case 'edit-travel': editTravelPause(id); break;
     case 'save-travel': saveTravelPause(); break;
