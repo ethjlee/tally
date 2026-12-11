@@ -44,7 +44,8 @@ export function renderStats(ledger){
   el.innerHTML = html + milestoneTile(s);
 
   document.getElementById('topContributors').innerHTML =
-    renderRankBlock('Biggest gains', s.biggestGains, 'gain', s.daysTracked, rewardsRow(s.rewards)) +
+    renderRankBlock('Biggest gains', s.biggestGains, 'gain', s.daysTracked) +
+    renderRewardsBlock(s.rewards) +
     renderRankBlock('Biggest drains', s.biggestDrains, 'loss', s.daysTracked);
 }
 
@@ -67,37 +68,37 @@ function milestoneTile(s){
   return `
     <div class="stat-tile wide">
       <div class="stat-value">${done ? 'Today' : `${next.remaining} to go`}</div>
-      <div class="stat-label">${done ? `Earned when today closes · ${name} (+${next.points})` : `Next milestone · ${name} · day ${next.days} (+${next.points})`}</div>
+      <div class="stat-label">Day ${next.days} (+${next.points})${done ? ' · earned when today closes' : ''}</div>
       ${held}
       <div class="stat-progress" role="progressbar" aria-label="Success streak toward ${name}" aria-valuemin="0" aria-valuemax="${next.days}" aria-valuenow="${next.current}"><span style="width:${percent}%"></span></div>
     </div>`;
 }
 
-// One unranked row totalling everything that is not a habit credit, with the
-// parts that make it up. Hidden when there are no such points.
-function rewardsRow(rewards){
+// Everything that is not a habit credit, one line per kind with a total under
+// them. Unranked, so a rule that pays out daily cannot crowd out the habits.
+// Hidden when there are no such points; a single kind needs no total line.
+function renderRewardsBlock(rewards){
   if(!rewards) return '';
   const signed = points => `${points > 0 ? '+' : ''}${points}`;
-  const detail = rewards.sources.map(source => `${source.label} ${signed(source.points)}`).join(' · ');
-  return `
-    <div class="rank-row rewards-row">
+  const line = (label, points, className = '') => `
+    <div class="rank-row ${className}">
       <span class="rank-rank"></span>
-      <span class="rank-name">
-        <span class="rank-label">Bonuses &amp; rewards</span>
-        <span class="rank-days">${escapeHtml(detail)}</span>
-      </span>
-      <span class="rank-figures mono">
-        <span class="rank-count"></span>
-        <span class="rank-total gain-tone">${signed(rewards.points)}</span>
-      </span>
+      <span class="rank-name">${label}</span>
+      <span class="rank-figures mono"><span class="rank-total">${signed(points)}</span></span>
+    </div>`;
+  return `
+    <div class="rank-block rewards-block">
+      <div class="rank-head"><span class="rank-title neutral-tone">Bonuses &amp; rewards</span></div>
+      ${rewards.sources.map(source => line(escapeHtml(source.label), source.points)).join('')}
+      ${rewards.sources.length > 1 ? line('Total', rewards.points, 'rewards-total') : ''}
     </div>`;
 }
 
 // Renders a top-3 ranked list for either gains or drains. Each row shows the plain
 // instance count (no "×") and the total points that habit/bonus is responsible for.
-function renderRankBlock(title, list, tone, daysTracked, extraRow = ''){
-  if((!list || list.length === 0) && !extraRow) return '';
-  const rows = (list || []).map((item, i) => `
+function renderRankBlock(title, list, tone, daysTracked){
+  if(!list || list.length === 0) return '';
+  const rows = list.map((item, i) => `
     <div class="rank-row">
       <span class="rank-rank">${i + 1}</span>
       <span class="rank-name">
@@ -115,7 +116,7 @@ function renderRankBlock(title, list, tone, daysTracked, extraRow = ''){
         <span class="rank-title ${tone}-tone">${title}</span>
         <span class="rank-collabels">Logged&nbsp;&nbsp;&nbsp;Total</span>
       </div>
-      ${rows}${extraRow}
+      ${rows}
     </div>`;
 }
 

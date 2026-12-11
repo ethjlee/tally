@@ -524,7 +524,7 @@ function setLedger({ start, entries = [], completedDays = [], milestones = [], d
   eq(stats.milestoneCount, 2, 'Stats report how many milestones exist');
   window.renderStats(window.summarizeLedger());
   let milestoneText = window.document.getElementById('statsGrid').textContent;
-  ok(milestoneText.includes('1 to go') && milestoneText.includes('Next milestone · Three in a row "quoted" · day 3 (+20)'), 'Milestone tile shows the days to go and the reward');
+  ok(milestoneText.includes('1 to go') && milestoneText.includes('Day 3 (+20)') && !milestoneText.includes('Next milestone'), 'Milestone tile shows the days to go and the day and reward, without extra words');
   ok(window.document.querySelector('#statsGrid [role=progressbar]').getAttribute('aria-label') === 'Success streak toward Three in a row "quoted"', 'Milestone progress names its target for screen readers');
 
   setLedger({
@@ -545,7 +545,7 @@ function setLedger({ start, entries = [], completedDays = [], milestones = [], d
   stats = window.computeStats();
   eq(stats.nextMilestone.remaining, 0, 'A milestone reached today is still pending until the day closes');
   window.renderStats(window.summarizeLedger());
-  ok(window.document.getElementById('statsGrid').textContent.includes('Earned when today closes'), 'Stats say a milestone lands when today closes');
+  ok(window.document.getElementById('statsGrid').textContent.includes('Day 3 (+20) · earned when today closes'), 'Stats say a milestone lands when today closes');
 
   setLedger({ start: d1, entries: [credit('cd_a', d1, 1)] });
   stats = window.computeStats();
@@ -596,7 +596,7 @@ function setLedger({ start, entries = [], completedDays = [], milestones = [], d
   stats = window.computeStats();
   eq(stats.nextMilestone, null, 'A milestone earned just before a trip is not left pending during it');
   window.renderStats(window.summarizeLedger());
-  ok(!window.document.getElementById('statsGrid').textContent.includes('Earned when today closes'), 'A trip never shows a milestone as landing today');
+  ok(!window.document.getElementById('statsGrid').textContent.includes('earned when today closes'), 'A trip never shows a milestone as landing today');
 
   // Biggest gains ranks habits only; everything else is one Bonuses & rewards total.
   setLedger({
@@ -613,7 +613,9 @@ function setLedger({ start, entries = [], completedDays = [], milestones = [], d
   eq(stats.rewards.sources.map(source => `${source.label} ${source.points}`).join(' | '), 'Bonus entries 50 | Daily bonuses 40 | Milestones 15', 'Rewards list their parts, largest first');
   window.renderStats(window.summarizeLedger());
   const gainsText = window.document.getElementById('topContributors').textContent;
-  ok(gainsText.includes('Bonuses & rewards') && gainsText.includes('+105') && gainsText.includes('Bonus entries +50 · Daily bonuses +40 · Milestones +15'), 'The rewards row shows the total and what makes it up');
+  const rewardLines = Array.from(window.document.querySelectorAll('#topContributors .rewards-block .rank-row')).map(row => row.textContent.replace(/\s+/g, ' ').trim());
+  eq(rewardLines.join(' | '), 'Bonus entries +50 | Daily bonuses +40 | Milestones +15 | Total +105', 'The rewards block lists each kind on its own line with a total under them');
+  ok(gainsText.includes('Bonuses & rewards'), 'The rewards block is titled');
   ok(gainsText.indexOf('Workout') < gainsText.indexOf('Bonuses & rewards'), 'The rewards row sits under the ranked habits');
 
   setLedger({ start: d1, entries: [credit('bo_a', d1, 1, 40, 'Big win', 'bonus')] });
@@ -621,7 +623,8 @@ function setLedger({ start, entries = [], completedDays = [], milestones = [], d
   eq(stats.biggestGains.length, 0, 'With no habit credits nothing is ranked');
   window.renderStats(window.summarizeLedger());
   const onlyRewards = window.document.getElementById('topContributors').textContent;
-  ok(onlyRewards.includes('Biggest gains') && onlyRewards.includes('Bonuses & rewards') && onlyRewards.includes('+40'), 'The rewards row still shows when there are no habit gains');
+  ok(onlyRewards.includes('Bonuses & rewards') && onlyRewards.includes('Bonus entries') && onlyRewards.includes('+40'), 'The rewards block still shows when there are no habit gains');
+  ok(!onlyRewards.includes('Biggest gains') && !onlyRewards.includes('Total'), 'A single kind of reward needs no total line and no empty gains list');
 
   setLedger({ start: d1, entries: [credit('nr_a', d1, 1, 10, 'Workout')] });
   stats = window.computeStats();
