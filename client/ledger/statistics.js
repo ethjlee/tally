@@ -1,5 +1,5 @@
 import { calendarDaysInclusive } from "./calendar.js";
-import { countingDaysBetween, countingWindowStart, pauseOn, statsStartKey, todayKey } from "./days.js";
+import { countingDaysBetween, countingWindowStart, OPEN_PAUSE_END, pauseOn, statsStartKey, todayKey } from "./days.js";
 import { summarizeLedger, trackedDateKeys } from "./scoring.js";
 import { ledgerState } from "../state.js";
 
@@ -73,6 +73,9 @@ export function computeStats(ledger = summarizeLedger()){
   const nextMilestone = upcoming
     ? { name:upcoming.name, days:upcoming.days, points:upcoming.points, current:currentStreak, remaining:upcoming.days - currentStreak }
     : null;
+  // Travel mode holds the streak: paused days are absent from `dates`, so they add
+  // no progress toward a milestone and cannot break the run.
+  const activePause = pauseOn(end);
 
   let bestDayScore = -Infinity, bestDayDate = dates[0];
   let worstDayScore = Infinity, worstDayDate = dates[0];
@@ -129,6 +132,7 @@ export function computeStats(ledger = summarizeLedger()){
     worstDay: { date: worstDayDate, score: worstDayScore },
     netTotal, medianScore,
     nextMilestone, milestoneCount: ledgerState.milestones.length,
+    pause: activePause ? { end: activePause.end === OPEN_PAUSE_END ? null : activePause.end } : null,
     biggestGains, biggestDrains
   };
 }

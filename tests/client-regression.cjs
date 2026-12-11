@@ -553,6 +553,51 @@ function setLedger({ start, entries = [], completedDays = [], milestones = [], d
   window.renderStats(window.summarizeLedger());
   ok(!window.document.getElementById('statsGrid').textContent.includes('milestone'), 'The milestone tile stays hidden when none are set up');
 
+  // Milestone countdown through vacation pauses: paused days add no progress and cannot break the run.
+  setLedger({
+    start: dayAt(-8),
+    entries: [
+      credit('tp_a', dayAt(-6), 1), credit('tp_b', dayAt(-5), 2), credit('tp_c', dayAt(-2), 3), credit('tp_d', dayAt(-1), 4),
+      credit('tp_x', dayAt(-3), 5, -50, 'Debit', 'bad')   // a debit dated inside the trip
+    ],
+    milestones: [{ id: 'm_six', name: 'Six in a row', days: 6, points: 30, description: '' }]
+  });
+  window.setTravelPauses([{ id: 'mid_trip', start: dayAt(-4), end: dayAt(-3) }]);
+  stats = window.computeStats();
+  eq(stats.currentStreak, 4, 'A trip in the middle of a streak neither breaks it nor adds to it');
+  eq(stats.nextMilestone.remaining, 2, 'Paused days add no progress toward a milestone, and a debit inside the trip is ignored');
+  eq(stats.pause, null, 'A finished trip is not reported as active');
+  window.renderStats(window.summarizeLedger());
+  ok(!window.document.getElementById('statsGrid').textContent.includes('Travel mode'), 'The milestone tile stays quiet when no trip is active');
+
+  setLedger({
+    start: dayAt(-4),
+    entries: [credit('tt_a', dayAt(-3), 1), credit('tt_b', dayAt(-2), 2), credit('tt_c', dayAt(-1), 3)],
+    milestones: [{ id: 'm_five', name: 'Five in a row', days: 5, points: 30, description: '' }]
+  });
+  window.setTravelPauses([{ id: 'open_trip', start: today, end: null }]);
+  stats = window.computeStats();
+  eq(stats.currentStreak, 3, 'A trip that starts today holds the streak');
+  eq(stats.nextMilestone.remaining, 2, 'The countdown holds during a trip');
+  eq(stats.pause.end, null, 'An open-ended trip reports no end date');
+  window.renderStats(window.summarizeLedger());
+  ok(window.document.getElementById('statsGrid').textContent.includes('Travel mode · progress is held until you resume'), 'The milestone tile says progress is held during an open trip');
+  window.setTravelPauses([{ id: 'short_trip', start: today, end: window.addDaysToKey(today, 3) }]);
+  window.renderStats(window.summarizeLedger());
+  ok(window.document.getElementById('statsGrid').textContent.includes('Travel mode through'), 'The milestone tile names the end of a trip that has one');
+
+  setLedger({
+    start: dayAt(-4),
+    entries: [credit('tb_a', dayAt(-4), 1), credit('tb_b', dayAt(-3), 2), credit('tb_c', dayAt(-2), 3)],
+    milestones: [{ id: 'm_three', name: 'Three in a row', days: 3, points: 20, description: '' }]
+  });
+  window.setTravelPauses([{ id: 'after_trip', start: dayAt(-1), end: null }]);
+  eq(window.deriveMilestoneEntries().length, 1, 'A milestone reached on the last day before a trip is awarded');
+  stats = window.computeStats();
+  eq(stats.nextMilestone, null, 'A milestone earned just before a trip is not left pending during it');
+  window.renderStats(window.summarizeLedger());
+  ok(!window.document.getElementById('statsGrid').textContent.includes('Earned when today closes'), 'A trip never shows a milestone as landing today');
+
   // Days logged: distinct days per name, not instances.
   setLedger({
     start: d1,

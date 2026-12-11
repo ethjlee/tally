@@ -3,6 +3,8 @@ import { isValidDateKey } from "../../shared/ledger-contract.ts";
 import { ledgerState } from "../state.js";
 
 export let pauseIntervals = [];
+// Stands in for the end of a trip with no end date yet.
+export const OPEN_PAUSE_END = '9999-12-31';
 export function todayKey(d = new Date()){
   return ledgerDateKeyForHour(ledgerState.dayStartHour, d);
 }
@@ -24,7 +26,7 @@ export function setTravelPauses(pauses){
   pauseIntervals = [];
   for(const pause of pauses.slice().sort((a,b) => a.start.localeCompare(b.start))){
     const last = pauseIntervals[pauseIntervals.length - 1];
-    const end = pause.end || '9999-12-31';
+    const end = pause.end || OPEN_PAUSE_END;
     if(last && last.end >= pause.start){
       if(last.end < end) last.end = end;
     }else pauseIntervals.push({ start:pause.start, end });

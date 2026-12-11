@@ -3,6 +3,8 @@ import { todayKey } from "../ledger/days.js";
 import { ledgerState } from "../state.js";
 import { escapeHtml } from "./dom.js";
 
+const dayLabel = date => new Date(date + 'T00:00:00').toLocaleDateString('en-US', { month:'short', day:'numeric' });
+
 export function renderStats(ledger){
   const el = document.getElementById('statsGrid');
   const s = computeStats(ledger);
@@ -13,7 +15,6 @@ export function renderStats(ledger){
     return;
   }
 
-  const dayLabel = date => new Date(date + 'T00:00:00').toLocaleDateString('en-US', { month:'short', day:'numeric' });
   const netTone = s.netTotal > 0 ? 'gain-tone' : s.netTotal < 0 ? 'loss-tone' : '';
   const netText = (s.netTotal > 0 ? '+' : '') + Math.round(s.netTotal).toLocaleString('en-US');
   // The year only appears when the start date is not in the current ledger year.
@@ -59,10 +60,15 @@ function milestoneTile(s){
   const name = escapeHtml(next.name);
   const done = next.remaining === 0;
   const percent = Math.max(0, Math.min(100, Math.round(next.current / next.days * 100)));
+  const trip = s.pause && (s.pause.end
+    ? `Travel mode through ${dayLabel(s.pause.end)} · progress is held`
+    : 'Travel mode · progress is held until you resume');
+  const held = trip ? `<div class="stat-label">${trip}</div>` : '';
   return `
     <div class="stat-tile wide">
       <div class="stat-value">${done ? 'Today' : `${next.remaining} to go`}</div>
       <div class="stat-label">${done ? `Earned when today closes · ${name} (+${next.points})` : `Next milestone · ${name} · day ${next.days} (+${next.points})`}</div>
+      ${held}
       <div class="stat-progress" role="progressbar" aria-label="Success streak toward ${name}" aria-valuemin="0" aria-valuemax="${next.days}" aria-valuenow="${next.current}"><span style="width:${percent}%"></span></div>
     </div>`;
 }
