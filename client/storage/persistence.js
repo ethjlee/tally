@@ -2,7 +2,7 @@ import { cloneJson, mergeConcurrentSnapshots, valuesEqual } from "../ledger/merg
 import { buildSnapshot, snapshotFromClean, validateBackupObject } from "../ledger/snapshot.js";
 import { CLIENT_ID, cloudState, deviceState, ledgerState } from "../state.js";
 import { applyValidatedState } from "./apply-state.js";
-import { idbGet, idbWriteState, safeLocalGet, safeLocalSet, saveRecoverySnapshot } from "./database.js";
+import { idbGet, idbWriteState, safeLocalGet, safeLocalSet, saveRecoverySnapshot, stopUsingDatabase } from "./database.js";
 import {
   CLOUD_BASE_FALLBACK_KEY,
   EMERGENCY_STATE_KEY,
@@ -46,16 +46,20 @@ export function writeEmergencyMirror(snapshot){
   if(current && current.clean.revision > snapshot.revision) return true;
   return safeLocalSet(EMERGENCY_STATE_KEY, JSON.stringify(snapshotForStorage(snapshot)));
 }
+// Writes the browser-storage copy of the ledger, first keeping the copy it replaces
+// (when that differs) as the previous state. Returns whether the write succeeded.
+function replaceFallbackState(current, stored){
+  if(current && !valuesEqual(current.raw, stored)){
+    safeLocalSet(FALLBACK_PREVIOUS_KEY, JSON.stringify(current.raw));
+  }
+  return safeLocalSet(FALLBACK_STATE_KEY, JSON.stringify(stored));
+}
 function writeFallbackState(snapshot, expectedRevision){
   const current = readFallbackLedger();
   if(current && current.clean.revision > expectedRevision){
     return { status:'conflict', latest:current.raw };
   }
-  const stored = snapshotForStorage(snapshot);
-  if(current && !valuesEqual(current.raw, stored)){
-    safeLocalSet(FALLBACK_PREVIOUS_KEY, JSON.stringify(current.raw));
-  }
-  if(!safeLocalSet(FALLBACK_STATE_KEY, JSON.stringify(stored))){
+  if(!replaceFallbackState(current, snapshotForStorage(snapshot))){
     throw new Error('Local storage write failed');
   }
   writeEmergencyMirror(snapshot);
@@ -65,11 +69,7 @@ export function mirrorDurableSnapshot(snapshot){
   if(!deviceState.canUseLocalStorage) return;
   const current = parseStoredSnapshot(safeLocalGet(FALLBACK_STATE_KEY));
   if(current && current.clean.revision > snapshot.revision) return;
-  const stored = snapshotForStorage(snapshot);
-  if(current && !valuesEqual(current.raw, stored)){
-    safeLocalSet(FALLBACK_PREVIOUS_KEY, JSON.stringify(current.raw));
-  }
-  safeLocalSet(FALLBACK_STATE_KEY, JSON.stringify(stored));
+  replaceFallbackState(current, snapshotForStorage(snapshot));
   writeEmergencyMirror(snapshot);
   if(deviceState.pendingV7MigrationBase?.revision === deviceState.migratedV7Revision){
     const checkpoint = parseStoredSnapshot(safeLocalGet(V7_MIGRATION_BASE_FALLBACK_KEY));
@@ -78,10 +78,15 @@ export function mirrorDurableSnapshot(snapshot){
     }
   }
 }
+// Whichever parsed copy has the higher revision; `preferred` wins ties and is
+// returned when `other` is missing.
+function newerStoredCopy(preferred, other){
+  return other && (!preferred || other.clean.revision > preferred.clean.revision) ? other : preferred;
+}
 export function readFallbackLedger(){
   const mirror = parseStoredSnapshot(safeLocalGet(FALLBACK_STATE_KEY));
   const committed = parseStoredSnapshot(readFallbackCloudRecord()?.ledger);
-  return committed && (!mirror || committed.clean.revision > mirror.clean.revision) ? committed : mirror;
+  return newerStoredCopy(mirror, committed);
 }
 export async function withPersistenceLock(callback){
   if(navigator.locks && navigator.locks.request){
@@ -108,9 +113,7 @@ export async function writeDurableSnapshot(snapshot, expectedRevision = deviceSt
     }catch(error){
       console.warn('Tally: IndexedDB write failed; trying browser storage fallback', error);
       try{ deviceState.tallyDb.close(); }catch(e){}
-      deviceState.tallyDb = null;
-      deviceState.storageMode = deviceState.canUseLocalStorage ? 'localStorage' : 'memory';
-      deviceState.storageAvailable = deviceState.canUseLocalStorage;
+      stopUsingDatabase();
     }
   }
   if(deviceState.canUseLocalStorage) return writeFallbackState(snapshot, expectedRevision);
@@ -205,14 +208,13 @@ async function flushPersistLoop(){
     showSaveWarning();
   }
 }
-// The banner is dismissible, so its message lives in a child span rather than being
-// written over the whole element (which would delete the Dismiss button).
 export function setupCrossWindowSync(){
   if('BroadcastChannel' in window){
     try{
       deviceState.syncChannel = new BroadcastChannel('tally-sync-v2');
       deviceState.syncChannel.onmessage = async event => {
-        if(event.data && event.data.type === 'prepare-clear-device'){
+        const message = event.data;
+        if(message?.type === 'prepare-clear-device'){
           deviceState.peerClearingDevice = true;
           clearTimeout(cloudState.cloudSyncTimer);
           cloudState.cloudRefreshRequested = false;
@@ -221,7 +223,7 @@ export function setupCrossWindowSync(){
           if(deviceState.peerClearingDevice) closeDeviceDatabase();
           return;
         }
-        if(event.data && event.data.type === 'clear-device'){
+        if(message?.type === 'clear-device'){
           deviceState.peerClearingDevice = true;
           deviceState.appReady = false;
           closeDeviceDatabase();
@@ -229,11 +231,11 @@ export function setupCrossWindowSync(){
           window.location.replace('/login');
           return;
         }
-        if(event.data && event.data.type === 'cancel-clear-device'){
+        if(message?.type === 'cancel-clear-device'){
           window.location.reload();
           return;
         }
-        if(!event.data || event.data.writerId === CLIENT_ID || event.data.revision <= deviceState.durableRevision || !deviceState.tallyDb) return;
+        if(!message || message.writerId === CLIENT_ID || message.revision <= deviceState.durableRevision || !deviceState.tallyDb) return;
         try{
           await refreshDurableState();
         }catch(e){}
@@ -257,10 +259,7 @@ export async function refreshDurableState(){
     const raw = deviceState.tallyDb ? await idbGet(STATE_KEY) : null;
     if(deviceState.persistInFlight || revision !== ledgerState.stateRevision) continue;
     if(deviceState.peerClearingDevice) throw new Error('DEVICE_CLEAR_IN_PROGRESS');
-    const databaseCopy = parseStoredSnapshot(raw);
-    const fallbackCopy = readFallbackLedger();
-    const latest = fallbackCopy && (!databaseCopy || fallbackCopy.clean.revision > databaseCopy.clean.revision)
-      ? fallbackCopy : databaseCopy;
+    const latest = newerStoredCopy(parseStoredSnapshot(raw), readFallbackLedger());
     if(latest && (!deviceState.durableBaseSnapshot || latest.clean.revision > deviceState.durableRevision)){
       deviceState.migratedV7Revision = storedV7Revision(latest.raw);
       applyValidatedState(latest.clean);

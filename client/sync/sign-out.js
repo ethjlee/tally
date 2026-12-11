@@ -71,6 +71,18 @@ export function showDeviceClearScreen(message, action){
   }
 }
 
+// Tells other open Tally tabs how a device sign-out is progressing.
+function postDeviceMessage(type){
+  if(deviceState.syncChannel) deviceState.syncChannel.postMessage({ type, writerId:CLIENT_ID });
+}
+function retryButton(label, retry){
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.textContent = label;
+  button.addEventListener('click', retry, { once:true });
+  return button;
+}
+
 function deleteDeviceDatabase(){
   if(!window.indexedDB) return Promise.resolve();
   return new Promise((resolve, reject) => {
@@ -106,7 +118,7 @@ async function finishDeviceClear(hadDatabase){
         await Promise.all(names.filter(name => name.startsWith('tally-')).map(name => caches.delete(name)));
       }catch(e){}
     }
-    if(deviceState.syncChannel) deviceState.syncChannel.postMessage({ type:'clear-device', writerId:CLIENT_ID });
+    postDeviceMessage('clear-device');
     window.location.replace('/login');
   }catch(error){
     if(error.message === 'LOCAL_STATE_CHANGED_AFTER_SYNC' || error.message === 'UNSYNCED_EMERGENCY_COPY'){
@@ -114,14 +126,11 @@ async function finishDeviceClear(hadDatabase){
       signIn.href = '/login';
       signIn.textContent = 'Sign in';
       showDeviceClearScreen('The device copy changed during sign-out. Sign in to sync the remaining changes.', signIn);
-      if(deviceState.syncChannel) deviceState.syncChannel.postMessage({ type:'cancel-clear-device', writerId:CLIENT_ID });
+      postDeviceMessage('cancel-clear-device');
       return;
     }
-    const retry = document.createElement('button');
-    retry.type = 'button';
-    retry.textContent = 'Retry device cleanup';
-    retry.addEventListener('click', () => finishDeviceClear(hadDatabase), { once:true });
-    showDeviceClearScreen('Signed out. Tally could not remove the device copy.', retry);
+    showDeviceClearScreen('Signed out. Tally could not remove the device copy.',
+      retryButton('Retry device cleanup', () => finishDeviceClear(hadDatabase)));
   }
 }
 
@@ -137,11 +146,8 @@ async function requestDeviceSignOut(hadDatabase){
     });
     if(response.status !== 401 && (!response.ok || payload?.success !== true)) throw new Error('SIGN_OUT_FAILED');
   }catch(error){
-    const retry = document.createElement('button');
-    retry.type = 'button';
-    retry.textContent = 'Retry sign-out';
-    retry.addEventListener('click', () => requestDeviceSignOut(hadDatabase), { once:true });
-    showDeviceClearScreen('Tally couldn’t confirm sign-out. Your ledger is locked on this device.', retry);
+    showDeviceClearScreen('Tally couldn’t confirm sign-out. Your ledger is locked on this device.',
+      retryButton('Retry sign-out', () => requestDeviceSignOut(hadDatabase)));
     return;
   }
   await finishDeviceClear(hadDatabase);
@@ -158,7 +164,7 @@ export async function signOutAndClearDevice(){
   deviceState.clearingDevice = true;
   showDeviceClearScreen('Syncing before signing out…');
   try{
-    if(deviceState.syncChannel) deviceState.syncChannel.postMessage({ type:'prepare-clear-device', writerId:CLIENT_ID });
+    postDeviceMessage('prepare-clear-device');
     if(cloudState.cloudSyncInFlight) await cloudState.cloudSyncInFlight;
     await refreshDurableState();
     checkEmergencyCopy();
@@ -174,7 +180,7 @@ export async function signOutAndClearDevice(){
     if(!await syncCloudNow()) throw new Error('SYNC_NOT_CONFIRMED');
     checkEmergencyCopy();
   }catch(error){
-    if(deviceState.syncChannel) deviceState.syncChannel.postMessage({ type:'cancel-clear-device', writerId:CLIENT_ID });
+    postDeviceMessage('cancel-clear-device');
     deviceState.clearingDevice = false;
     if(deviceState.startupBlocked) return;
     document.body.classList.remove('device-clear-active');

@@ -3,6 +3,8 @@ import { buildSnapshot, validateBackupObject } from "../ledger/snapshot.js";
 import { deviceState } from "../state.js";
 import { idbHealthCheck } from "../storage/database.js";
 
+// The banner is dismissible, so its message lives in a child span rather than being
+// written over the whole element (which would delete the Dismiss button).
 export function showStorageBanner(message, sticky){
   const el = document.getElementById('storageBanner');
   if(!el) return;

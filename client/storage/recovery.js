@@ -7,7 +7,7 @@ import {
 import { buildSnapshot, snapshotFromClean, validateBackupObject } from "../ledger/snapshot.js";
 import { cloudState, deviceState, ledgerState } from "../state.js";
 import { applyValidatedState } from "./apply-state.js";
-import { idbGet, openDatabase, probeLocalStorage, safeLocalGet } from "./database.js";
+import { idbGet, openDatabase, probeLocalStorage, safeLocalGet, stopUsingDatabase } from "./database.js";
 import {
   EMERGENCY_STATE_KEY,
   FALLBACK_PREVIOUS_KEY,
@@ -39,6 +39,8 @@ import { migrateLegacyCloudBase, readFallbackCloudRecord } from "../sync/records
 import { renderCloudStatus } from "../ui/cloud-status.js";
 import { renderAll } from "../ui/render.js";
 import { requestPersistentStorage, showStorageBanner, updateStorageStatus } from "../ui/storage.js";
+
+const newestRevisionFirst = (a, b) => b.clean.revision - a.clean.revision;
 
 function parseCandidate(raw, source, candidates, problems, afterRevision = null){
   if(!raw) return;
@@ -91,7 +93,7 @@ export async function readCurrentCopies(candidates, problems){
 export async function readV7Head(copies, problems, checkpoint){
   await readDatabaseCopies(V7_DB_SNAPSHOTS.slice(0,1), copies, problems, checkpoint);
   readLocalCopies(V7_LOCAL_SNAPSHOTS.slice(0,2), copies, problems, checkpoint);
-  return copies.sort((a,b) => b.clean.revision - a.clean.revision).find(copy => copy.schemaVersion === 7);
+  return copies.sort(newestRevisionFirst).find(copy => copy.schemaVersion === 7);
 }
 
 function readOriginalLedger(candidates, problems){
@@ -191,9 +193,7 @@ export async function loadAll(){
       deviceState.storageMode = 'indexedDB';
       deviceState.storageAvailable = true;
     }catch(e){
-      deviceState.tallyDb = null;
-      deviceState.storageMode = deviceState.canUseLocalStorage ? 'localStorage' : 'memory';
-      deviceState.storageAvailable = deviceState.canUseLocalStorage;
+      stopUsingDatabase();
     }
 
     if(!await verifyCloudAccess()) return;
@@ -203,7 +203,7 @@ export async function loadAll(){
     const v7Copies = [];
     let v7Head;
     if(candidates.length){
-      candidates.sort((a,b) => b.clean.revision - a.clean.revision);
+      candidates.sort(newestRevisionFirst);
       const checkpoint = storedV7Revision(candidates[0].raw);
       v7Head = await readV7Head(v7Copies, problems, checkpoint);
     }else{
@@ -222,7 +222,7 @@ export async function loadAll(){
     }
 
     if(candidates.length){
-      candidates.sort((a,b) => b.clean.revision - a.clean.revision);
+      candidates.sort(newestRevisionFirst);
       const chosen = candidates[0];
       if(chosen.schemaVersion === 7){
         deviceState.migratedV7Revision = chosen.clean.revision;

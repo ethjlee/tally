@@ -36,6 +36,13 @@ export function safeLocalRemove(key){
   try{ window.localStorage.removeItem(key); }catch(e){}
 }
 
+// Stops using IndexedDB: saves continue in browser storage when it works, and
+// otherwise only in memory.
+export function stopUsingDatabase(){
+  deviceState.tallyDb = null;
+  deviceState.storageMode = deviceState.canUseLocalStorage ? 'localStorage' : 'memory';
+  deviceState.storageAvailable = deviceState.canUseLocalStorage;
+}
 export function openDatabase(){
   return new Promise((resolve, reject) => {
     if(!('indexedDB' in window)) return reject(new Error('IndexedDB unavailable'));
@@ -61,6 +68,15 @@ export function openDatabase(){
     req.onerror = () => reject(req.error || new Error('Could not open the database'));
   });
 }
+// A readwrite transaction that asks for strict durability, so a completed write has
+// reached disk. Browsers that reject the options argument get a default transaction.
+function strictWriteTransaction(){
+  try{
+    return deviceState.tallyDb.transaction(DB_STORE, 'readwrite', { durability:'strict' });
+  }catch(e){
+    return deviceState.tallyDb.transaction(DB_STORE, 'readwrite');
+  }
+}
 export function idbGet(key){
   return new Promise((resolve, reject) => {
     const tx = deviceState.tallyDb.transaction(DB_STORE, 'readonly');
@@ -71,12 +87,7 @@ export function idbGet(key){
 }
 export function idbWriteTransaction(keys, update){
   return new Promise((resolve, reject) => {
-    let tx;
-    try{
-      tx = deviceState.tallyDb.transaction(DB_STORE, 'readwrite', { durability:'strict' });
-    }catch(e){
-      tx = deviceState.tallyDb.transaction(DB_STORE, 'readwrite');
-    }
+    const tx = strictWriteTransaction();
     const store = tx.objectStore(DB_STORE);
     const records = {};
     let remaining = keys.length;
@@ -94,12 +105,7 @@ export function idbWriteTransaction(keys, update){
 }
 export function idbPut(key, value, shouldWrite){
   return new Promise((resolve, reject) => {
-    let tx;
-    try{
-      tx = deviceState.tallyDb.transaction(DB_STORE, 'readwrite', { durability:'strict' });
-    }catch(e){
-      tx = deviceState.tallyDb.transaction(DB_STORE, 'readwrite');
-    }
+    const tx = strictWriteTransaction();
     const store = tx.objectStore(DB_STORE);
     let written = false;
     const write = () => {
@@ -122,13 +128,8 @@ export function idbPut(key, value, shouldWrite){
 export function idbHealthCheck(){
   return new Promise((resolve, reject) => {
     if(!deviceState.tallyDb) return reject(new Error('Database is not active'));
-    let tx;
     try{
-      try{
-        tx = deviceState.tallyDb.transaction(DB_STORE, 'readwrite', { durability:'strict' });
-      }catch(e){
-        tx = deviceState.tallyDb.transaction(DB_STORE, 'readwrite');
-      }
+      const tx = strictWriteTransaction();
       const store = tx.objectStore(DB_STORE);
       const key = `health-${CLIENT_ID}`;
       const token = { id:uid(), checkedAt:new Date().toISOString() };
@@ -151,12 +152,7 @@ export function idbWriteState(snapshot, expectedRevision, preserveSameRevision =
   const stored = snapshotForStorage(snapshot);
   const migrationBase = deviceState.pendingV7MigrationBase;
   return new Promise((resolve, reject) => {
-    let tx;
-    try{
-      tx = deviceState.tallyDb.transaction(DB_STORE, 'readwrite', { durability:'strict' });
-    }catch(e){
-      tx = deviceState.tallyDb.transaction(DB_STORE, 'readwrite');
-    }
+    const tx = strictWriteTransaction();
     const store = tx.objectStore(DB_STORE);
     const current = store.get(STATE_KEY);
     let outcome = { status:'written', latest:null };
