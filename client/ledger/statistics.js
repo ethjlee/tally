@@ -67,11 +67,18 @@ export function computeStats(ledger = summarizeLedger()){
   // waiting on it: it stays the next milestone, with nothing left to do but finish
   // the day. Milestones the streak already earned on a closed day are done.
   const streakEndsToday = currentStreak > 0 && latest.end === end;
-  const upcoming = ledgerState.milestones
+  // Every milestone set for the same day count pays out together, so the
+  // countdown names all of them and shows their combined points.
+  const pending = ledgerState.milestones
     .filter(milestone => milestone.days > currentStreak || (milestone.days === currentStreak && streakEndsToday))
-    .sort((a, b) => a.days - b.days || a.name.localeCompare(b.name) || a.id.localeCompare(b.id))[0];
-  const nextMilestone = upcoming
-    ? { name:upcoming.name, days:upcoming.days, points:upcoming.points, current:currentStreak, remaining:upcoming.days - currentStreak }
+    .sort((a, b) => a.days - b.days || a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
+  const upcoming = pending.filter(milestone => milestone.days === pending[0]?.days);
+  const nextMilestone = upcoming.length
+    ? {
+      name:upcoming[0].name, names:upcoming.map(milestone => milestone.name), days:upcoming[0].days,
+      points:upcoming.reduce((sum, milestone) => sum + milestone.points, 0),
+      current:currentStreak, remaining:upcoming[0].days - currentStreak
+    }
     : null;
   // Travel mode holds the streak: paused days are absent from `dates`, so they add
   // no progress toward a milestone and cannot break the run.

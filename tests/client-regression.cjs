@@ -551,6 +551,30 @@ function setLedger({ start, entries = [], completedDays = [], milestones = [], d
   window.renderStats(window.summarizeLedger());
   ok(window.document.getElementById('statsGrid').textContent.includes('Day 3 (+20) · earned when today closes'), 'Stats say a milestone lands when today closes');
 
+  setLedger({
+    start: d1,
+    entries: [credit('cd_a', d1, 1), credit('cd_b', d2, 2)],
+    milestones: [
+      { id: 'm_three_a', name: 'Three A', days: 3, points: 50, description: '' },
+      { id: 'm_three_b', name: 'Three B', days: 3, points: 20, description: '' }
+    ]
+  });
+  stats = window.computeStats();
+  eq(stats.nextMilestone.points, 70, 'Milestones on the same day count add up in the countdown');
+  eq(stats.nextMilestone.names.join(), 'Three A,Three B', 'The countdown names every milestone on that day count');
+  window.renderStats(window.summarizeLedger());
+  ok(window.document.getElementById('statsGrid').textContent.includes('Day 3 (+70 · 2 rewards)'), 'The countdown says how many rewards land together');
+  const dayBefore = window.addDaysToKey(d1, -1);
+  setLedger({
+    start: dayBefore,
+    entries: [credit('cd_z', dayBefore, 0), credit('cd_a', d1, 1), credit('cd_b', d2, 2)],
+    milestones: [
+      { id: 'm_three_a', name: 'Three A', days: 3, points: 50, description: '' },
+      { id: 'm_three_b', name: 'Three B', days: 3, points: 20, description: '' }
+    ]
+  });
+  eq(window.deriveMilestoneEntries().map(entry => entry.points).join(), '50,20', 'Each milestone on the same day count is still awarded on its own');
+
   setLedger({ start: d1, entries: [credit('cd_a', d1, 1)] });
   stats = window.computeStats();
   eq(stats.nextMilestone, null, 'No milestones means no next milestone');

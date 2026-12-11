@@ -53,7 +53,8 @@ function milestoneTile(s){
       ? `<div class="stat-tile wide"><div class="stat-value">✓</div><div class="stat-label">Every milestone reached on this streak</div></div>`
       : '';
   }
-  const name = escapeHtml(next.name);
+  const name = escapeHtml(next.names.join(', '));
+  const rewards = next.names.length > 1 ? ` · ${next.names.length} rewards` : '';
   const done = next.remaining === 0;
   const percent = Math.max(0, Math.min(100, Math.round(next.current / next.days * 100)));
   const trip = s.pause && (s.pause.end
@@ -63,7 +64,7 @@ function milestoneTile(s){
   return `
     <div class="stat-tile wide">
       <div class="stat-value">${done ? 'Today' : `${next.remaining} to go`}</div>
-      <div class="stat-label">Day ${next.days} (+${next.points})${done ? ' · earned when today closes' : ''}</div>
+      <div class="stat-label">Day ${next.days} (+${next.points}${rewards})${done ? ' · earned when today closes' : ''}</div>
       ${held}
       <div class="stat-progress" role="progressbar" aria-label="Success streak toward ${name}" aria-valuemin="0" aria-valuemax="${next.days}" aria-valuenow="${next.current}"><span style="width:${percent}%"></span></div>
     </div>`;
