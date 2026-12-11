@@ -1,9 +1,27 @@
 import { addDaysToKey } from "./calendar.js";
 import { pauseOn, statsStartKey, todayKey } from "./days.js";
-import { ledgerState } from "../state.js";
+import { LEDGER_COLLECTIONS, ledgerState } from "../state.js";
 
+function compactDate(date){
+  return String(date).replace(/-/g, '');
+}
 export function completedDayId(date){
-  return `day_${String(date).replace(/-/g, '')}`;
+  return `day_${compactDate(date)}`;
+}
+// A day's score is the baseline plus its points. Success compares the score
+// from manual entries alone, so automatic rewards never qualify a day.
+export function dayScore(byDate, date){
+  return ledgerState.dailyBase + (byDate[date] || 0);
+}
+export function isSuccessDay(manualByDate, date){
+  return dayScore(manualByDate, date) >= ledgerState.successThreshold;
+}
+export function compareMilestones(a, b){
+  return a.days - b.days || a.name.localeCompare(b.name) || a.id.localeCompare(b.id);
+}
+// A day with no debits earns every daily rule at once.
+export function dailyBonusPointsPerDay(){
+  return ledgerState.dailyBonuses.reduce((sum, bonus) => sum + bonus.points, 0);
 }
 export function explicitCompletionForDate(date){
   return ledgerState.completedDays.find(day => day.date === date) || null;
@@ -57,7 +75,7 @@ function manualDailyTotalsByDate(end = todayKey()){
   return byDate;
 }
 function milestoneAwardId(milestone, date){
-  return `milestone_${milestone.id}_${String(date).replace(/-/g, '')}`;
+  return `milestone_${milestone.id}_${compactDate(date)}`;
 }
 function closedDayEnd(end){
   const yesterday = addDaysToKey(todayKey(), -1);
@@ -72,7 +90,7 @@ function automaticAwardTimestamp(date){
 // devices produce exactly one award per rule/day, without a background server job.
 function dailyBonusEntriesForDate(date){
   const ts = automaticAwardTimestamp(date);
-  const dateSuffix = date.replace(/-/g, '');
+  const dateSuffix = compactDate(date);
   return ledgerState.dailyBonuses.map(bonus => ({
     id:`daily_bonus_${bonus.id}_${dateSuffix}`,
     date, name:bonus.name, type:'bonus', points:bonus.points,
@@ -98,9 +116,7 @@ function milestoneAwardsByDate(trackedDates, manualTotals, end){
   const awards = new Map();
   if(!ledgerState.milestones.length) return awards;
   const lastDay = closedDayEnd(end);
-  const orderedMilestones = ledgerState.milestones.slice().sort((a, b) =>
-    a.days - b.days || a.name.localeCompare(b.name) || a.id.localeCompare(b.id)
-  );
+  const orderedMilestones = ledgerState.milestones.slice().sort(compareMilestones);
   const milestonesByTarget = new Map();
   for(const milestone of orderedMilestones){
     if(!milestonesByTarget.has(milestone.days)) milestonesByTarget.set(milestone.days, []);
@@ -109,8 +125,7 @@ function milestoneAwardsByDate(trackedDates, manualTotals, end){
   let successStreak = 0;
   for(const date of trackedDates){
     if(date > lastDay) break;
-    const scoreBeforeAwards = ledgerState.dailyBase + (manualTotals[date] || 0);
-    if(scoreBeforeAwards < ledgerState.successThreshold){
+    if(!isSuccessDay(manualTotals, date)){
       successStreak = 0;
       continue;
     }
@@ -146,7 +161,7 @@ export function summarizeLedger(end = todayKey()){
   const dates = trackedDateKeys(end, bonusDates, Object.keys(manualByDate));
   const milestoneAwards = milestoneAwardsByDate(dates, manualByDate, end);
   const byDate = Object.assign(Object.create(null), manualByDate);
-  const dailyBonusPoints = ledgerState.dailyBonuses.reduce((sum, bonus) => sum + bonus.points, 0);
+  const dailyBonusPoints = dailyBonusPointsPerDay();
   for(const date of bonusDates) byDate[date] = (byDate[date] || 0) + dailyBonusPoints;
   for(const [date, earned] of milestoneAwards){
     byDate[date] = earned.reduce((sum, milestone) => sum + milestone.points, byDate[date] || 0);
@@ -178,7 +193,7 @@ export function summarizeEarlier(){
 }
 
 export function hasAnyLedgerData(){
-  return ledgerState.travelPauses.length || ledgerState.entries.length || ledgerState.habits.length || ledgerState.bonusTasks.length || ledgerState.dailyBonuses.length || ledgerState.taskSections.length || ledgerState.milestones.length || ledgerState.completedDays.length;
+  return LEDGER_COLLECTIONS.some(key => ledgerState[key].length > 0);
 }
 export function activityEntriesForDate(date, ledger, manualEntries = ledgerState.entries.filter(entry => entry.date === date)){
   return [

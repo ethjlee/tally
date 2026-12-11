@@ -1,5 +1,5 @@
-import { validIsoTimestamp } from "./snapshot.js";
-import { CLIENT_ID, DEFAULT_BACKUP_REMINDER_DAYS } from "../state.js";
+import { latestIsoTimestamp } from "./snapshot.js";
+import { CLIENT_ID, DEFAULT_BACKUP_REMINDER_DAYS, LEDGER_COLLECTIONS, LEDGER_SETTINGS } from "../state.js";
 import { SCHEMA_VERSION } from "../../shared/ledger-contract.ts";
 
 export function cloneJson(value){
@@ -7,6 +7,13 @@ export function cloneJson(value){
 }
 export function valuesEqual(a, b){
   return JSON.stringify(a) === JSON.stringify(b);
+}
+// Three-way choice for one value: keep whichever copy changed it. When both
+// changed it differently, report a conflict and keep the local value.
+function resolveThreeWay(base, local, remote, equal = valuesEqual){
+  if(equal(local, base)) return { value:remote, conflict:false };
+  if(equal(remote, base) || equal(local, remote)) return { value:local, conflict:false };
+  return { value:local, conflict:true };
 }
 function mergeEntitiesById(baseItems, localItems, remoteItems, equal = valuesEqual, mergeEdits = null){
   const base = new Map(baseItems.map(item => [item.id, item]));
@@ -20,11 +27,8 @@ function mergeEntitiesById(baseItems, localItems, remoteItems, equal = valuesEqu
     const b = base.get(id);
     const l = local.get(id);
     const r = remote.get(id);
-    let chosen;
-    if(equal(l, b)) chosen = r;
-    else if(equal(r, b)) chosen = l;
-    else if(equal(l, r)) chosen = l;
-    else {
+    let { value:chosen, conflict } = resolveThreeWay(b, l, r, equal);
+    if(conflict){
       const combined = mergeEdits && b && l && r && mergeEdits(b, l, r);
       if(combined){
         merged.push(combined);
@@ -79,27 +83,57 @@ function mergeHabitEdits(base, local, remote){
   const merged = mergeChangedFields(habitDefinition(base), habitDefinition(local), habitDefinition(remote));
   return merged && { ...local, ...merged };
 }
+function habitDefinitionsEqual(a, b){
+  return valuesEqual(habitDefinition(a), habitDefinition(b));
+}
+// How to compare and combine each collection's records. Records with no
+// combine function conflict whenever both copies changed them.
+const COLLECTION_MERGERS = {
+  taskSections:{ equal:valuesEqual, combine:null },
+  habits:{ equal:habitDefinitionsEqual, combine:mergeHabitEdits },
+  bonusTasks:{ equal:valuesEqual, combine:mergeChangedFields },
+  dailyBonuses:{ equal:valuesEqual, combine:mergeChangedFields },
+  milestones:{ equal:valuesEqual, combine:mergeChangedFields },
+  travelPauses:{ equal:valuesEqual, combine:mergeTravelPauseDates },
+  completedDays:{ equal:valuesEqual, combine:null },
+  entries:{ equal:valuesEqual, combine:mergeEntryEdits }
+};
+function mergeSettings(base, local, remote){
+  const settings = {};
+  let hadDirectConflict = false;
+  const choose = (b, l, r) => {
+    const { value, conflict } = resolveThreeWay(b, l, r);
+    if(conflict) hadDirectConflict = true;
+    return value;
+  };
+  for(const key of LEDGER_SETTINGS){
+    const b = base[key];
+    const l = local[key];
+    const r = remote[key];
+    if(key === 'lastBackupAt'){
+      settings[key] = latestIsoTimestamp(l, r);
+    }else if(key === 'taskSortModes'){
+      settings[key] = {};
+      for(const kind of ['habit','bonus']) settings[key][kind] = choose(b[kind], l[kind], r[kind]);
+    }else{
+      settings[key] = choose(b, l, r);
+    }
+  }
+  return { settings, hadDirectConflict };
+}
 export function mergeConcurrentSnapshots(baseSnapshot, localSnapshot, remoteSnapshot){
   const base = baseSnapshot || remoteSnapshot;
-  const habitsMerge = mergeEntitiesById(base.data.habits, localSnapshot.data.habits, remoteSnapshot.data.habits,
-    (a, b) => valuesEqual(habitDefinition(a), habitDefinition(b)), mergeHabitEdits);
-  const bonusMerge = mergeEntitiesById(base.data.bonusTasks, localSnapshot.data.bonusTasks, remoteSnapshot.data.bonusTasks,
-    valuesEqual, mergeChangedFields);
-  const dailyBonusMerge = mergeEntitiesById(base.data.dailyBonuses || [], localSnapshot.data.dailyBonuses || [],
-    remoteSnapshot.data.dailyBonuses || [], valuesEqual, mergeChangedFields);
-  const taskSectionMerge = mergeEntitiesById(base.data.taskSections || [], localSnapshot.data.taskSections || [], remoteSnapshot.data.taskSections || []);
-  const milestoneMerge = mergeEntitiesById(base.data.milestones, localSnapshot.data.milestones, remoteSnapshot.data.milestones,
-    valuesEqual, mergeChangedFields);
-  const pauseMerge = mergeEntitiesById(base.data.travelPauses || [], localSnapshot.data.travelPauses || [],
-    remoteSnapshot.data.travelPauses || [], valuesEqual, mergeTravelPauseDates);
-  const completedDayMerge = mergeEntitiesById(base.data.completedDays, localSnapshot.data.completedDays, remoteSnapshot.data.completedDays);
-  const entryMerge = mergeEntitiesById(base.data.entries, localSnapshot.data.entries, remoteSnapshot.data.entries,
-    valuesEqual, mergeEntryEdits);
-  const settings = {};
-  let hadDirectConflict = pauseMerge.hadDirectConflict || habitsMerge.hadDirectConflict || bonusMerge.hadDirectConflict || dailyBonusMerge.hadDirectConflict || taskSectionMerge.hadDirectConflict ||
-    milestoneMerge.hadDirectConflict || completedDayMerge.hadDirectConflict || entryMerge.hadDirectConflict;
-  const sectionKinds = new Map(taskSectionMerge.items.map(section => [section.id, section.kind]));
-  for(const [kind, items] of [['habit', habitsMerge.items], ['bonus', bonusMerge.items]]){
+  const data = {};
+  let hadDirectConflict = false;
+  for(const key of LEDGER_COLLECTIONS){
+    const { equal, combine } = COLLECTION_MERGERS[key];
+    const merge = mergeEntitiesById(base.data[key] || [], localSnapshot.data[key] || [], remoteSnapshot.data[key] || [], equal, combine);
+    data[key] = merge.items;
+    if(merge.hadDirectConflict) hadDirectConflict = true;
+  }
+  // A record can only stay in a section that survived the merge with its kind.
+  const sectionKinds = new Map(data.taskSections.map(section => [section.id, section.kind]));
+  for(const [kind, items] of [['habit', data.habits], ['bonus', data.bonusTasks]]){
     for(const item of items){
       if(item.sectionId && sectionKinds.get(item.sectionId) !== kind){
         item.sectionId = null;
@@ -107,8 +141,9 @@ export function mergeConcurrentSnapshots(baseSnapshot, localSnapshot, remoteSnap
       }
     }
   }
+  // Two copies can complete the same date under different IDs; keep the first.
   const completedDates = new Set();
-  const completed = completedDayMerge.items.filter(item => {
+  data.completedDays = data.completedDays.filter(item => {
     if(completedDates.has(item.date)){
       hadDirectConflict = true;
       return false;
@@ -116,56 +151,17 @@ export function mergeConcurrentSnapshots(baseSnapshot, localSnapshot, remoteSnap
     completedDates.add(item.date);
     return true;
   });
-  for(const key of ['dailyBase','successThreshold','dayStartHour','trackingStartDate','lastBackupAt','historyRangeDays','backupReminderDays','taskSortModes']){
-    const b = base.settings[key];
-    const l = localSnapshot.settings[key];
-    const r = remoteSnapshot.settings[key];
-    if(key === 'lastBackupAt'){
-      const dates = [validIsoTimestamp(l), validIsoTimestamp(r)].filter(Boolean).sort();
-      settings[key] = dates.length ? dates[dates.length - 1] : null;
-      continue;
-    }
-    if(key === 'taskSortModes'){
-      settings[key] = {};
-      for(const kind of ['habit','bonus']){
-        const baseMode = b[kind];
-        const localMode = l[kind];
-        const remoteMode = r[kind];
-        if(valuesEqual(localMode, baseMode)) settings[key][kind] = remoteMode;
-        else if(valuesEqual(remoteMode, baseMode) || valuesEqual(localMode, remoteMode)) settings[key][kind] = localMode;
-        else {
-          settings[key][kind] = localMode;
-          hadDirectConflict = true;
-        }
-      }
-      continue;
-    }
-    if(valuesEqual(l, b)) settings[key] = r;
-    else if(valuesEqual(r, b) || valuesEqual(l, r)) settings[key] = l;
-    else {
-      settings[key] = l;
-      hadDirectConflict = true;
-    }
-  }
+  const settingsMerge = mergeSettings(base.settings, localSnapshot.settings, remoteSnapshot.settings);
   return {
     snapshot:{
       app:'Tally',
       schemaVersion:SCHEMA_VERSION,
       revision:Math.max(localSnapshot.revision || 0, remoteSnapshot.revision || 0),
       writerId:CLIENT_ID,
-      data:{
-        taskSections:taskSectionMerge.items,
-        habits:habitsMerge.items,
-        bonusTasks:bonusMerge.items,
-        dailyBonuses:dailyBonusMerge.items,
-        milestones:milestoneMerge.items,
-        travelPauses:pauseMerge.items,
-        completedDays:completed,
-        entries:entryMerge.items
-      },
-      settings
+      data,
+      settings:settingsMerge.settings
     },
-    hadDirectConflict
+    hadDirectConflict:hadDirectConflict || settingsMerge.hadDirectConflict
   };
 }
 function snapshotContent(snapshot){
@@ -194,7 +190,7 @@ export function cloudMergeBase(reference){
     schemaVersion:SCHEMA_VERSION,
     revision:0,
     writerId:null,
-    data:{ taskSections:[], habits:[], bonusTasks:[], dailyBonuses:[], milestones:[], travelPauses:[], completedDays:[], entries:[] },
+    data:Object.fromEntries(LEDGER_COLLECTIONS.map(key => [key, []])),
     settings:cloneJson(reference.settings)
   };
 }

@@ -18,7 +18,7 @@ import { todayKey } from "./ledger/days.js";
 import { buildSnapshot, validateBackupObject } from "./ledger/snapshot.js";
 import { moveTaskByKeyboard, moveTaskSectionByKeyboard } from "./ui/task-order.js";
 import { refreshCloudIfStale, refreshIfNewDay, startApp } from "./lifecycle.js";
-import { cloudState, deviceState, ledgerState, viewState } from "./state.js";
+import { cloudState, deviceState, isDeviceClearing, ledgerState, viewState } from "./state.js";
 import { MAX_BACKUP_BYTES } from "./storage/keys.js";
 import { writeEmergencyMirror } from "./storage/persistence.js";
 import { verifyCloudAccess } from "./sync/access.js";
@@ -147,7 +147,7 @@ document.addEventListener('keydown', event => {
   }
 });
 document.addEventListener('click', event => {
-  if(deviceState.clearingDevice || deviceState.peerClearingDevice) return;
+  if(isDeviceClearing()) return;
   const target = event.target.closest('[data-action]');
   if(!target) return;
   const action = target.dataset.action;
@@ -368,9 +368,9 @@ window.addEventListener('pageshow', () => {
   refreshCloudIfStale();
 });
 window.addEventListener('online', async () => {
-  if(deviceState.clearingDevice || deviceState.peerClearingDevice) return;
+  if(isDeviceClearing()) return;
   if(deviceState.startupInFlight) await deviceState.startupInFlight;
-  if(deviceState.clearingDevice || deviceState.peerClearingDevice) return;
+  if(isDeviceClearing()) return;
   if(!deviceState.appReady){
     if(deviceState.startupNeedsConnection) await startApp();
     return;
@@ -382,10 +382,10 @@ window.addEventListener('offline', () => {
   setCloudStatus('offline', 'Changes stay in the on-device database and are queued until reconnection.');
 });
 window.addEventListener('pagehide', () => {
-  if(deviceState.appReady && !deviceState.clearingDevice && !deviceState.peerClearingDevice) writeEmergencyMirror(buildSnapshot());
+  if(deviceState.appReady && !isDeviceClearing()) writeEmergencyMirror(buildSnapshot());
 });
 document.addEventListener('visibilitychange', () => {
-  if(deviceState.appReady && !deviceState.clearingDevice && !deviceState.peerClearingDevice && document.hidden) writeEmergencyMirror(buildSnapshot());
+  if(deviceState.appReady && !isDeviceClearing() && document.hidden) writeEmergencyMirror(buildSnapshot());
 });
 setInterval(refreshIfNewDay, 60000);
 

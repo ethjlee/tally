@@ -8,7 +8,8 @@ import {
   sectionIdValue,
   sectionsForKind,
   taskItems,
-  taskSectionFor
+  taskSectionFor,
+  unsectionedLabel
 } from "../ledger/tasks.js";
 import { ledgerState } from "../state.js";
 import { persistData } from "../storage/persistence.js";
@@ -29,7 +30,7 @@ function populateTaskSectionSelect(elementId, kind, selectedSectionId){
   if(!select) return;
   const selected = sectionIdValue(selectedSectionId);
   select.innerHTML = [
-    `<option value="">${kind === 'habit' ? 'Unsorted' : 'Unsectioned'}</option>`,
+    `<option value="">${unsectionedLabel(kind)}</option>`,
     ...sectionsForKind(kind).map(section =>
       `<option value="${escapeHtml(section.id)}">${escapeHtml(section.name)}</option>`
     )
@@ -249,7 +250,7 @@ export async function deleteTaskSectionConfirm(){
   const section = ledgerState.taskSections.find(item => item.id === editingTaskSectionId);
   if(!section) return;
   const affected = taskItems(section.kind).filter(item => item.sectionId === section.id);
-  const fallbackName = section.kind === 'habit' ? 'Unsorted' : 'Unsectioned';
+  const fallbackName = unsectionedLabel(section.kind);
   const itemName = section.kind === 'habit' ? 'habits' : 'bonus entries';
   const ok = await showConfirm(
     `Delete “${section.name}”? Its ${affected.length} ${itemName} will move to ${fallbackName}; no entries or history will be deleted.`,

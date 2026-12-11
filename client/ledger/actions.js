@@ -110,7 +110,3 @@ export function deleteEntry(entryId, offerUndo){
     });
   }
 }
-
-// Rebuilds a habit's streak/lastDate purely from remaining entries, rather than trying to
-// "step backward" from its current state — simpler to reason about and correct however many
-// entries get removed at once.

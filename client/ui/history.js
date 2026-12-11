@@ -1,7 +1,7 @@
 import { addDaysToKey, calendarDaysInclusive, laterDateKey } from "../ledger/calendar.js";
 import { isValidDateKey } from "../../shared/ledger-contract.ts";
 import { pauseIntervals, pauseOn, statsStartKey, todayKey } from "../ledger/days.js";
-import { historyStartKey, summarizeEarlier, summarizeLedger } from "../ledger/scoring.js";
+import { dayScore, historyStartKey, isSuccessDay, summarizeEarlier, summarizeLedger } from "../ledger/scoring.js";
 import { averageScoreWindow, settledLastTrackedDate, successStreaks } from "../ledger/statistics.js";
 import { ledgerState, viewState } from "../state.js";
 import { persistSettings } from "../storage/persistence.js";
@@ -299,17 +299,17 @@ export function renderHistory(ledger = summarizeLedger()){
   }
   const trackedDates = new Set([...earlier.dates, ...ledger.dates]);
   const tracked = days.map(date => trackedDates.has(date));
-  const scores = days.map((d, index) => tracked[index] ? ledgerState.dailyBase + (byDate[d] || 0) : null);
-  // Single sliding-window pass over the tracked sequence. Calling
-  // averageForLastTrackedDays() once per rendered day re-scanned every entry each
-  // time, which made renderAll() O(days x entries) and froze the UI on wide ranges.
+  const scores = days.map((d, index) => tracked[index] ? dayScore(byDate, d) : null);
+  // Single sliding-window pass over the tracked sequence. Averaging each
+  // rendered day separately re-scanned every entry each time, which made
+  // renderAll() O(days x entries) and froze the UI on wide ranges.
   const rollingByDate = Object.create(null);
   // The average starts over at the statistics start date.
   for(const sequence of [earlier.dates, ledger.dates]){
     let rollSum = 0;
     for(let i = 0; i < sequence.length; i++){
-      rollSum += ledgerState.dailyBase + (byDate[sequence[i]] || 0);
-      if(i >= 7) rollSum -= ledgerState.dailyBase + (byDate[sequence[i - 7]] || 0);
+      rollSum += dayScore(byDate, sequence[i]);
+      if(i >= 7) rollSum -= dayScore(byDate, sequence[i - 7]);
       rollingByDate[sequence[i]] = rollSum / Math.min(i + 1, 7);
     }
   }
@@ -425,7 +425,7 @@ export function renderHistory(ledger = summarizeLedger()){
   const markers = markerIndexes.map((i, index) => {
     const d = days[i];
     const score = scores[i];
-    const success = ledgerState.dailyBase + (manualByDate[d] || 0) >= ledgerState.successThreshold;
+    const success = isSuccessDay(manualByDate, d);
     const dateLabel = new Date(d + 'T12:00:00').toLocaleDateString('en-US', { weekday:'short', month:'short', day:'numeric' });
     const x = xFor(i);
     const leftBoundary = index > 0 ? (x + xFor(markerIndexes[index - 1])) / 2 : gridLeft;
@@ -442,7 +442,7 @@ export function renderHistory(ledger = summarizeLedger()){
   const baseY = yFor(ledgerState.dailyBase);
   const bars = !showBars ? '' : days.map((d, i) => {
     if(!tracked[i]) return '';
-    const success = ledgerState.dailyBase + (manualByDate[d] || 0) >= ledgerState.successThreshold;
+    const success = isSuccessDay(manualByDate, d);
     const y = yFor(scores[i]);
     const height = Math.max(2, Math.abs(y - baseY));
     const barTop = y === baseY ? baseY - 1 : Math.min(y, baseY);
@@ -524,7 +524,7 @@ export function renderHistory(ledger = summarizeLedger()){
   days.forEach((d, i) => {
     if(!tracked[i]) return;
     trackedCount++;
-    if(ledgerState.dailyBase + (manualByDate[d] || 0) >= ledgerState.successThreshold) successCount++;
+    if(isSuccessDay(manualByDate, d)) successCount++;
   });
   document.getElementById('historyRateEl').textContent =
     trackedCount > 0 ? `${successCount}/${trackedCount} success` : '';

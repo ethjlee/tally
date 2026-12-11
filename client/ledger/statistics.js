@@ -1,6 +1,13 @@
 import { calendarDaysInclusive } from "./calendar.js";
 import { countingDaysBetween, countingWindowStart, OPEN_PAUSE_END, pauseOn, statsStartKey, todayKey } from "./days.js";
-import { summarizeLedger, trackedDateKeys } from "./scoring.js";
+import {
+  compareMilestones,
+  dailyBonusPointsPerDay,
+  dayScore,
+  isSuccessDay,
+  summarizeLedger,
+  trackedDateKeys
+} from "./scoring.js";
 import { ledgerState } from "../state.js";
 
 // Averages the tracked days among the last `dayCount` counting days. Paused
@@ -11,16 +18,8 @@ export function averageScoreWindow(dayCount, byDate, end = todayKey(), dates = t
   const calendarDays = countingDaysBetween(start, end);
   const tracked = dates.filter(date => date >= start);
   if(tracked.length === 0) return { average:null, tracked:0, calendarDays };
-  const total = tracked.reduce((sum, date) => sum + ledgerState.dailyBase + (byDate[date] || 0), 0);
+  const total = tracked.reduce((sum, date) => sum + dayScore(byDate, date), 0);
   return { average:total / tracked.length, tracked:tracked.length, calendarDays };
-}
-function averageScoreForDays(dayCount, byDate, end = todayKey()){
-  return averageScoreWindow(dayCount, byDate, end).average;
-}
-function averageForLastTrackedDays(dayCount, byDate, end = todayKey()){
-  const tracked = trackedDateKeys(end).slice(-dayCount);
-  if(tracked.length === 0) return null;
-  return tracked.reduce((sum, date) => sum + ledgerState.dailyBase + (byDate[date] || 0), 0) / tracked.length;
 }
 
 function dailyTotalsByDate(end = todayKey()){
@@ -33,14 +32,14 @@ export function successStreaks({ manualByDate, byDate, dates }){
   const streaks = [];
   let run = null;
   for(const date of dates){
-    if(ledgerState.dailyBase + (manualByDate[date] || 0) < ledgerState.successThreshold){
+    if(!isSuccessDay(manualByDate, date)){
       run = null;
       continue;
     }
     if(!run) streaks.push(run = { start:date, end:date, length:0, total:0 });
     run.end = date;
     run.length++;
-    run.total += ledgerState.dailyBase + (byDate[date] || 0);
+    run.total += dayScore(byDate, date);
   }
   return streaks;
 }
@@ -49,8 +48,7 @@ export function successStreaks({ manualByDate, byDate, dates }){
 // pending, not failed: it holds the streak through the last settled day until
 // it either reaches the threshold or closes below it.
 export function todayIsPending({ manualByDate, dates, end }){
-  return end === todayKey() && dates[dates.length - 1] === end &&
-    ledgerState.dailyBase + (manualByDate[end] || 0) < ledgerState.successThreshold;
+  return end === todayKey() && dates[dates.length - 1] === end && !isSuccessDay(manualByDate, end);
 }
 // The latest tracked day that counts toward the current streak.
 export function settledLastTrackedDate(ledger){
@@ -85,7 +83,7 @@ export function computeStats(ledger = summarizeLedger()){
   // countdown names all of them and shows their combined points.
   const pending = ledgerState.milestones
     .filter(milestone => milestone.days > currentStreak || (milestone.days === currentStreak && streakEndsToday))
-    .sort((a, b) => a.days - b.days || a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
+    .sort(compareMilestones);
   const upcoming = pending.filter(milestone => milestone.days === pending[0]?.days);
   const nextMilestone = upcoming.length
     ? {
@@ -102,7 +100,7 @@ export function computeStats(ledger = summarizeLedger()){
   let worstDayScore = Infinity, worstDayDate = dates[0];
   const scores = [];
   for(const d of dates){
-    const score = ledgerState.dailyBase + (byDate[d] || 0);
+    const score = dayScore(byDate, d);
     scores.push(score);
     if(score > bestDayScore){ bestDayScore = score; bestDayDate = d; }
     if(score < worstDayScore){ worstDayScore = score; worstDayDate = d; }
@@ -136,7 +134,7 @@ export function computeStats(ledger = summarizeLedger()){
     else addContribution(entry.type === 'bad' ? drains : gains, entry.name, points).dates.add(entry.date);
   }
   if(bonusDates.size){
-    rewardTotals['Daily bonuses'] = ledgerState.dailyBonuses.reduce((sum, bonus) => sum + bonus.points, 0) * bonusDates.size;
+    rewardTotals['Daily bonuses'] = dailyBonusPointsPerDay() * bonusDates.size;
   }
   for(const earned of milestoneAwards.values()){
     for(const milestone of earned) rewardTotals['Milestones'] += milestone.points;
@@ -179,7 +177,7 @@ export function computeTrends(ledger = summarizeLedger()){
   const observationSpanDays = calendarDaysInclusive(statsStartKey(), today);
   for(const date of dates){
     const dow = new Date(date + 'T12:00:00').getDay();
-    dowTotals[dow] += ledgerState.dailyBase + (byDate[date] || 0);
+    dowTotals[dow] += dayScore(byDate, date);
     dowCounts[dow] += 1;
   }
   const dowAverages = dowTotals.map((t, i) => dowCounts[i] > 0 ? t / dowCounts[i] : null);

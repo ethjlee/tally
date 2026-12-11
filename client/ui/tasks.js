@@ -5,7 +5,8 @@ import {
   sectionsForKind,
   sortedTaskItems,
   taskActivity,
-  taskItems
+  taskItems,
+  unsectionedLabel
 } from "../ledger/tasks.js";
 import { ledgerState } from "../state.js";
 import { persistSettings } from "../storage/persistence.js";
@@ -65,7 +66,7 @@ function renderTaskGroups(kind, usage, rowRenderer){
   const groups = [
     ...(showUnsectioned ? [{
       id:null,
-      name:kind === 'habit' ? 'Unsorted' : 'Unsectioned',
+      name:unsectionedLabel(kind),
       editable:false,
       list:unsectionedItems
     }] : []),

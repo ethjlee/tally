@@ -2,6 +2,9 @@ import { consecutiveHabitDays, pauseOn, statsStartKey, todayKey } from "./days.j
 import { taskActivity } from "./tasks.js";
 import { ledgerState } from "../state.js";
 
+// Rebuilds a habit's streak/lastDate purely from remaining entries, rather than trying to
+// "step backward" from its current state — simpler to reason about and correct however many
+// entries get removed at once.
 export function recomputeHabitStreak(habit){
   const sameNameGoodHabits = ledgerState.habits.filter(h => h.type === 'good' && h.name === habit.name);
   const start = statsStartKey();

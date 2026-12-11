@@ -1,6 +1,6 @@
 import { cloudSnapshotContentEqual, snapshotContentEqual } from "../ledger/merge.js";
 import { snapshotFromClean } from "../ledger/snapshot.js";
-import { CLIENT_ID, cloudState, deviceState } from "../state.js";
+import { CLIENT_ID, cloudState, deviceState, isDeviceClearing } from "../state.js";
 import { openDatabase, safeLocalGet } from "../storage/database.js";
 import {
   CLOUD_BASE_FALLBACK_KEY,
@@ -148,7 +148,7 @@ async function requestDeviceSignOut(hadDatabase){
 }
 
 export async function signOutAndClearDevice(){
-  if(deviceState.clearingDevice || deviceState.peerClearingDevice) return;
+  if(isDeviceClearing()) return;
   const confirmed = await showConfirm(
     'Sync the latest ledger, sign out, and remove Tally’s on-device database from this browser? Your encrypted cloud copy and exported backups stay intact.',
     'Sign out'

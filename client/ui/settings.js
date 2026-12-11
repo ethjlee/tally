@@ -1,11 +1,23 @@
 import { ledgerCountsSentence } from "../backup/controls.js";
 import { isValidDateKey } from "../../shared/ledger-contract.ts";
 import { ledgerDateKeyForHour } from "../ledger/calendar.js";
-import { inferredStartDate, setTravelPauses, statsStartKey, todayKey } from "../ledger/days.js";
+import { inferredStartDate, statsStartKey, todayKey } from "../ledger/days.js";
 import { buildSnapshot } from "../ledger/snapshot.js";
 import { recomputeAllHabitStreaks } from "../ledger/streaks.js";
 import { updateLedgerDay } from "../lifecycle.js";
-import { DEFAULT_BACKUP_REMINDER_DAYS, deviceState, ledgerState, viewState } from "../state.js";
+import {
+  DEFAULT_BACKUP_REMINDER_DAYS,
+  DEFAULT_DAILY_BASE,
+  DEFAULT_DAY_START_HOUR,
+  DEFAULT_HISTORY_RANGE_DAYS,
+  DEFAULT_SUCCESS_THRESHOLD,
+  LEDGER_COLLECTIONS,
+  defaultTaskSortModes,
+  deviceState,
+  ledgerState,
+  viewState
+} from "../state.js";
+import { setLedgerCollection } from "../storage/apply-state.js";
 import { saveRecoverySnapshot } from "../storage/database.js";
 import { persistData, persistSettings } from "../storage/persistence.js";
 import { closeDialog, openDialog, showConfirm } from "./dialog.js";
@@ -87,8 +99,7 @@ export async function clearLedgerData(){
       showSaveWarning();
       return;
     }
-    setTravelPauses([]);
-    ledgerState.habits = []; ledgerState.bonusTasks = []; ledgerState.dailyBonuses = []; ledgerState.taskSections = []; ledgerState.milestones = []; ledgerState.completedDays = []; ledgerState.entries = [];
+    for(const key of LEDGER_COLLECTIONS) setLedgerCollection(key, []);
     await persistData();
     renderAll();
   }
@@ -101,13 +112,13 @@ export async function resetSettings(){
       showSaveWarning();
       return;
     }
-    ledgerState.dailyBase = 100;
-    ledgerState.successThreshold = 80;
-    ledgerState.dayStartHour = 7;
+    ledgerState.dailyBase = DEFAULT_DAILY_BASE;
+    ledgerState.successThreshold = DEFAULT_SUCCESS_THRESHOLD;
+    ledgerState.dayStartHour = DEFAULT_DAY_START_HOUR;
     ledgerState.trackingStartDate = inferredStartDate([...ledgerState.entries, ...ledgerState.completedDays], ledgerState.dayStartHour);
-    ledgerState.historyRangeDays = 14;
+    ledgerState.historyRangeDays = DEFAULT_HISTORY_RANGE_DAYS;
     ledgerState.backupReminderDays = DEFAULT_BACKUP_REMINDER_DAYS;
-    ledgerState.taskSortModes = { habit:'manual', bonus:'manual' };
+    ledgerState.taskSortModes = defaultTaskSortModes();
     recomputeAllHabitStreaks();
     await persistSettings();
     renderAll();

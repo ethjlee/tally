@@ -11,6 +11,7 @@ export const TASK_SORT_OPTIONS = [
   ['points-desc','Highest points'],
   ['points-asc','Lowest points']
 ];
+export const TASK_SORT_MODES = new Set(TASK_SORT_OPTIONS.map(([mode]) => mode));
 export function taskItems(kind){
   if(kind === 'bonus') return ledgerState.bonusTasks;
   if(kind === 'habit') return ledgerState.habits;
@@ -51,26 +52,31 @@ export function taskActivity(kind, selectedDate){
 export function sectionIdValue(value){
   return value && value !== 'unsectioned' ? value : null;
 }
-export function sectionsForKind(kind){
-  const sectionKind = kind === 'good' || kind === 'bad' ? 'habit' : kind;
-  return ledgerState.taskSections.filter(section => section.kind === sectionKind).slice().sort((a, b) =>
-    (Number(a.order) || 0) - (Number(b.order) || 0) ||
+// Credits and debits share habit topics; bonus entries have their own sections.
+function sectionKindFor(kind){
+  return kind === 'good' || kind === 'bad' ? 'habit' : kind;
+}
+// Names the group for items that belong to no section.
+export function unsectionedLabel(kind){
+  return kind === 'habit' ? 'Unsorted' : 'Unsectioned';
+}
+function byManualOrder(a, b){
+  return (Number(a.order) || 0) - (Number(b.order) || 0) ||
     a.name.localeCompare(b.name) ||
-    a.id.localeCompare(b.id)
-  );
+    a.id.localeCompare(b.id);
+}
+export function sectionsForKind(kind){
+  const sectionKind = sectionKindFor(kind);
+  return ledgerState.taskSections.filter(section => section.kind === sectionKind).sort(byManualOrder);
 }
 export function taskSectionFor(kind, sectionId){
   const normalized = sectionIdValue(sectionId);
-  const sectionKind = kind === 'good' || kind === 'bad' ? 'habit' : kind;
+  const sectionKind = sectionKindFor(kind);
   return normalized ? ledgerState.taskSections.find(section => section.id === normalized && section.kind === sectionKind) || null : null;
 }
 export function manualTaskItems(kind, sectionId){
   const normalized = sectionIdValue(sectionId);
-  return taskItems(kind).filter(item => sectionIdValue(item.sectionId) === normalized).slice().sort((a, b) =>
-    (Number(a.order) || 0) - (Number(b.order) || 0) ||
-    a.name.localeCompare(b.name) ||
-    a.id.localeCompare(b.id)
-  );
+  return taskItems(kind).filter(item => sectionIdValue(item.sectionId) === normalized).sort(byManualOrder);
 }
 export function sortedTaskItems(kind, sectionId, usage){
   const mode = ledgerState.taskSortModes[kind] || 'manual';

@@ -3,7 +3,8 @@ import {
   sectionIdValue,
   sectionsForKind,
   taskItems,
-  taskSectionFor
+  taskSectionFor,
+  unsectionedLabel
 } from "../ledger/tasks.js";
 import { ledgerState } from "../state.js";
 import { persistData } from "../storage/persistence.js";
@@ -62,7 +63,7 @@ export function moveTaskToPosition(kind, id, rawSectionId, beforeId){
   targetRemaining.forEach((item, order) => { item.order = order; });
   persistData();
   renderAll();
-  const sectionName = taskSectionFor(kind, targetSectionId)?.name || (kind === 'habit' ? 'Unsorted' : 'Unsectioned');
+  const sectionName = taskSectionFor(kind, targetSectionId)?.name || unsectionedLabel(kind);
   setReorderStatus(`${task.name} moved to ${sectionName}, position ${insertionIndex + 1}.`);
   return true;
 }

@@ -19,6 +19,7 @@ import {
   DEFAULT_BACKUP_REMINDER_DAYS,
   cloudState,
   deviceState,
+  isDeviceClearing,
   ledgerState
 } from "../state.js";
 import { applyValidatedState } from "../storage/apply-state.js";
@@ -221,7 +222,7 @@ export async function initializeCloudSync(){
 }
 
 export function queueCloudSnapshot(snapshot){
-  if(!cloudState.cloudEnabled || deviceState.clearingDevice || deviceState.peerClearingDevice || cloudState.cloudRollback) return;
+  if(!cloudState.cloudEnabled || isDeviceClearing() || cloudState.cloudRollback) return;
   if(cloudSnapshotContentEqual(snapshot, cloudState.cloudBaseSnapshot)) return;
   cloudState.cloudRefreshRequested = true;
   if(cloudState.cloudSyncInFlight) return;
@@ -334,7 +335,7 @@ function sameRemoteCloudState(a, b){
 }
 
 export async function resolveCloudRollback(choice){
-  if(!cloudState.cloudRollback || cloudState.cloudRollbackResolving || cloudState.cloudSyncInFlight || deviceState.clearingDevice || deviceState.peerClearingDevice) return;
+  if(!cloudState.cloudRollback || cloudState.cloudRollbackResolving || cloudState.cloudSyncInFlight || isDeviceClearing()) return;
   const rollback = cloudState.cloudRollback;
   const keepCloud = choice === 'cloud';
   const label = keepCloud ? 'Keep cloud ledger' : 'Keep device ledger';

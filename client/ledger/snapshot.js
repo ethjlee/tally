@@ -1,7 +1,17 @@
 import { MAX_MANUAL_ORDER, SCHEMA_VERSION, SYNC_COLLECTION_LIMITS, isValidDateKey } from "../../shared/ledger-contract.ts";
 import { inferredStartDate } from "./days.js";
-import { sectionIdValue } from "./tasks.js";
-import { CLIENT_ID, DEFAULT_BACKUP_REMINDER_DAYS, ledgerState } from "../state.js";
+import { TASK_SORT_MODES, sectionIdValue } from "./tasks.js";
+import {
+  CLIENT_ID,
+  DEFAULT_BACKUP_REMINDER_DAYS,
+  DEFAULT_DAILY_BASE,
+  DEFAULT_DAY_START_HOUR,
+  DEFAULT_HISTORY_RANGE_DAYS,
+  DEFAULT_SUCCESS_THRESHOLD,
+  LEDGER_COLLECTIONS,
+  LEDGER_SETTINGS,
+  ledgerState
+} from "../state.js";
 
 export const SAFE_ID = /^[a-z0-9_-]{1,80}$/i;
 function isPlainObject(value){
@@ -40,6 +50,11 @@ export function validIsoTimestamp(value){
   const ms = new Date(value).getTime();
   if(!Number.isFinite(ms)) return null;
   return new Date(ms).toISOString();
+}
+// The latest valid timestamp among the values, or null when none is valid.
+export function latestIsoTimestamp(...values){
+  const timestamps = values.map(validIsoTimestamp).filter(Boolean).sort();
+  return timestamps.length ? timestamps[timestamps.length - 1] : null;
 }
 function ensureUniqueIds(items, label){
   const seen = new Set();
@@ -90,6 +105,36 @@ function migrateLegacyTaskSections(sections, habits){
   }
   const bonusSections = legacyOrder('bonus').map(section => ({ ...section, kind:'bonus' }));
   return { taskSections:[...topics, ...bonusSections], habits };
+}
+
+function requireSortModes(requested, kinds){
+  for(const kind of kinds){
+    if(requested[kind] != null && !TASK_SORT_MODES.has(requested[kind])){
+      throw new Error(`The ${kind} task sorting setting is invalid.`);
+    }
+  }
+}
+function sortModeOrManual(mode){
+  return TASK_SORT_MODES.has(mode) ? mode : 'manual';
+}
+// Version 6 combined credit and debit sorting into one Habits setting. An older
+// backup keeps its mode when only one type exists or both types agree.
+function cleanTaskSortModes(raw, sourceSchemaVersion, habits){
+  if(raw != null && !isPlainObject(raw)) throw new Error('Task sorting settings are invalid.');
+  const requested = isPlainObject(raw) ? raw : {};
+  if(sourceSchemaVersion >= 6){
+    requireSortModes(requested, ['habit','bonus']);
+    return { habit:sortModeOrManual(requested.habit), bonus:sortModeOrManual(requested.bonus) };
+  }
+  requireSortModes(requested, ['good','bad','bonus']);
+  const goodMode = sortModeOrManual(requested.good);
+  const badMode = sortModeOrManual(requested.bad);
+  const hasCredits = habits.some(habit => habit.type === 'good');
+  const hasDebits = habits.some(habit => habit.type === 'bad');
+  const habit = hasCredits && !hasDebits
+    ? goodMode
+    : (hasDebits && !hasCredits ? badMode : (goodMode === badMode ? goodMode : 'manual'));
+  return { habit, bonus:sortModeOrManual(requested.bonus) };
 }
 
 // Accepts the current versioned format and the original single-file backup
@@ -243,43 +288,15 @@ export function validateBackupObject(parsed, forSync = true){
     sectionsById = new Map(cleanTaskSections.map(section => [section.id, section]));
   }
 
-  const cleanDailyBase = requireInteger(settings.dailyBase == null ? 100 : settings.dailyBase, 'Daily base', 0, 9999);
-  const cleanThreshold = requireInteger(settings.successThreshold == null ? 80 : settings.successThreshold, 'Success threshold', 0, 9999);
-  const cleanDayStart = requireInteger(settings.dayStartHour == null ? 7 : settings.dayStartHour, 'Day start hour', 0, 23);
+  const cleanDailyBase = requireInteger(settings.dailyBase ?? DEFAULT_DAILY_BASE, 'Daily base', 0, 9999);
+  const cleanThreshold = requireInteger(settings.successThreshold ?? DEFAULT_SUCCESS_THRESHOLD, 'Success threshold', 0, 9999);
+  const cleanDayStart = requireInteger(settings.dayStartHour ?? DEFAULT_DAY_START_HOUR, 'Day start hour', 0, 23);
   const requestedStart = settings.trackingStartDate;
   const cleanStart = requestedStart == null
     ? inferredStartDate([...cleanEntries, ...cleanCompletedDays], cleanDayStart)
     : requestedStart;
   if(!isValidDateKey(cleanStart)) throw new Error('Statistics start date is invalid.');
-  const backupDates = [validIsoTimestamp(settings.lastBackupAt), validIsoTimestamp(parsed.exportedAt)].filter(Boolean).sort();
-  const validSortModes = new Set(['manual','name-asc','name-desc','usage-desc','usage-asc','points-desc','points-asc']);
-  if(settings.taskSortModes != null && !isPlainObject(settings.taskSortModes)){
-    throw new Error('Task sorting settings are invalid.');
-  }
-  const requestedSortModes = isPlainObject(settings.taskSortModes) ? settings.taskSortModes : {};
-  const cleanSortModes = {};
-  if(sourceSchemaVersion >= 6){
-    for(const kind of ['habit','bonus']){
-      if(requestedSortModes[kind] != null && !validSortModes.has(requestedSortModes[kind])){
-        throw new Error(`The ${kind} task sorting setting is invalid.`);
-      }
-      cleanSortModes[kind] = validSortModes.has(requestedSortModes[kind]) ? requestedSortModes[kind] : 'manual';
-    }
-  }else{
-    for(const kind of ['good','bad','bonus']){
-      if(requestedSortModes[kind] != null && !validSortModes.has(requestedSortModes[kind])){
-        throw new Error(`The ${kind} task sorting setting is invalid.`);
-      }
-    }
-    const goodMode = validSortModes.has(requestedSortModes.good) ? requestedSortModes.good : 'manual';
-    const badMode = validSortModes.has(requestedSortModes.bad) ? requestedSortModes.bad : 'manual';
-    const hasCredits = cleanHabits.some(habit => habit.type === 'good');
-    const hasDebits = cleanHabits.some(habit => habit.type === 'bad');
-    cleanSortModes.habit = hasCredits && !hasDebits
-      ? goodMode
-      : (hasDebits && !hasCredits ? badMode : (goodMode === badMode ? goodMode : 'manual'));
-    cleanSortModes.bonus = validSortModes.has(requestedSortModes.bonus) ? requestedSortModes.bonus : 'manual';
-  }
+  const cleanSortModes = cleanTaskSortModes(settings.taskSortModes, sourceSchemaVersion, cleanHabits);
 
   return {
     revision,
@@ -296,8 +313,8 @@ export function validateBackupObject(parsed, forSync = true){
     successThreshold: cleanThreshold,
     dayStartHour: cleanDayStart,
     trackingStartDate: cleanStart,
-    lastBackupAt: backupDates.length ? backupDates[backupDates.length - 1] : null,
-    historyRangeDays: [7,14,30,90,'all'].includes(settings.historyRangeDays) ? settings.historyRangeDays : 14,
+    lastBackupAt: latestIsoTimestamp(settings.lastBackupAt, parsed.exportedAt),
+    historyRangeDays: [7,14,30,90,'all'].includes(settings.historyRangeDays) ? settings.historyRangeDays : DEFAULT_HISTORY_RANGE_DAYS,
     backupReminderDays: requireInteger(settings.backupReminderDays ?? DEFAULT_BACKUP_REMINDER_DAYS, 'Backup reminder cadence', 0, 366),
     taskSortModes: cleanSortModes
   };
@@ -323,31 +340,19 @@ export function buildExport(){
   snapshot.exportedAt = new Date().toISOString();
   return snapshot;
 }
+// Copies the settings from a validated ledger or ledgerState, in snapshot order.
+export function snapshotSettings(source){
+  const settings = Object.fromEntries(LEDGER_SETTINGS.map(key => [key, source[key]]));
+  settings.taskSortModes = { ...source.taskSortModes };
+  return settings;
+}
 export function snapshotFromClean(clean){
   return {
     app:'Tally',
     schemaVersion:SCHEMA_VERSION,
     revision:clean.revision || 0,
     writerId:clean.writerId || null,
-    data:{
-      taskSections:clean.taskSections.map(item => ({ ...item })),
-      habits:clean.habits.map(item => ({ ...item })),
-      bonusTasks:clean.bonusTasks.map(item => ({ ...item })),
-      dailyBonuses:clean.dailyBonuses.map(item => ({ ...item })),
-      milestones:clean.milestones.map(item => ({ ...item })),
-      travelPauses:clean.travelPauses.map(p => ({ ...p })),
-      completedDays:clean.completedDays.map(item => ({ ...item })),
-      entries:clean.entries.map(item => ({ ...item }))
-    },
-    settings:{
-      dailyBase:clean.dailyBase,
-      successThreshold:clean.successThreshold,
-      dayStartHour:clean.dayStartHour,
-      trackingStartDate:clean.trackingStartDate,
-      lastBackupAt:clean.lastBackupAt,
-      historyRangeDays:clean.historyRangeDays,
-      backupReminderDays:clean.backupReminderDays,
-      taskSortModes:{ ...clean.taskSortModes }
-    }
+    data:Object.fromEntries(LEDGER_COLLECTIONS.map(key => [key, clean[key].map(item => ({ ...item }))])),
+    settings:snapshotSettings(clean)
   };
 }

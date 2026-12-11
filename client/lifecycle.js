@@ -1,7 +1,7 @@
 import { isValidDateKey } from "../shared/ledger-contract.ts";
 import { todayKey } from "./ledger/days.js";
 import { recomputeAllHabitStreaks } from "./ledger/streaks.js";
-import { cloudState, deviceState, ledgerState, viewState } from "./state.js";
+import { cloudState, deviceState, isDeviceClearing, ledgerState, viewState } from "./state.js";
 import { loadAll } from "./storage/recovery.js";
 import { syncCloudNow } from "./sync/cloud.js";
 import { renderAll } from "./ui/render.js";
@@ -55,6 +55,6 @@ export function scheduleNextDayRefresh(){
   }, Math.max(1, next.getTime() - now.getTime()));
 }
 export function refreshCloudIfStale(){
-  if(!deviceState.appReady || deviceState.clearingDevice || deviceState.peerClearingDevice || !navigator.onLine || Date.now() - cloudState.lastCloudRefreshAt < 30000) return;
+  if(!deviceState.appReady || isDeviceClearing() || !navigator.onLine || Date.now() - cloudState.lastCloudRefreshAt < 30000) return;
   syncCloudNow();
 }

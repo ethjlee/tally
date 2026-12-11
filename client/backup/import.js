@@ -7,7 +7,7 @@ import {
   validIsoTimestamp,
   validateBackupObject
 } from "../ledger/snapshot.js";
-import { CLIENT_ID, deviceState, ledgerState, viewState } from "../state.js";
+import { CLIENT_ID, deviceState, isDeviceClearing, ledgerState, viewState } from "../state.js";
 import { applyValidatedState } from "../storage/apply-state.js";
 import { saveRecoverySnapshot } from "../storage/database.js";
 import { SCHEMA_VERSION } from "../../shared/ledger-contract.ts";
@@ -43,7 +43,7 @@ async function commitBackupImport(clean, action){
     let result;
     try{
       result = await withPersistenceLock(() => {
-        if(ledgerState.stateRevision !== previous.revision || deviceState.clearingDevice || deviceState.peerClearingDevice) return null;
+        if(ledgerState.stateRevision !== previous.revision || isDeviceClearing()) return null;
         return writeDurableSnapshot(snapshot);
       });
     }catch(error){
