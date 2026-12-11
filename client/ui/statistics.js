@@ -12,25 +12,31 @@ export function renderStats(ledger){
     return;
   }
 
-  const bestDayLabel = new Date(s.bestDay.date + 'T00:00:00').toLocaleDateString('en-US', { month:'short', day:'numeric' });
+  const dayLabel = date => new Date(date + 'T00:00:00').toLocaleDateString('en-US', { month:'short', day:'numeric' });
+  const netTone = s.netTotal > 0 ? 'gain-tone' : s.netTotal < 0 ? 'loss-tone' : '';
+  const netText = (s.netTotal > 0 ? '+' : '') + Math.round(s.netTotal).toLocaleString('en-US');
+  const trackedText = `${s.daysTracked} tracked day${s.daysTracked === 1 ? '' : 's'}`;
 
+  // Pass/fail tiles (days tracked, success rate) sit at 100% until the first
+  // failed day, so they carry no information. These show how the days actually
+  // scored. The streak stays because milestones are awarded from it.
   const singles = [
-    [s.daysTracked, 'Days tracked'],
-    [s.successRate + '%', 'Success rate since start'],
-    [(s.currentStreak > 0 ? '🔥 ' : '') + s.currentStreak, 'Current success streak'],
-    [s.bestStreak, 'Best success streak'],
+    [netText, `Net points · ${trackedText}`, netTone],
+    [Math.round(s.medianScore), 'Typical day (median)', ''],
+    [s.bestDay.score, `Best day · ${dayLabel(s.bestDay.date)}`, ''],
+    [s.worstDay.score, `Worst day · ${dayLabel(s.worstDay.date)}`, ''],
   ];
 
-  let html = singles.map(([value, label]) => `
+  let html = singles.map(([value, label, tone]) => `
     <div class="stat-tile">
-      <div class="stat-value">${value}</div>
+      <div class="stat-value ${tone}">${value}</div>
       <div class="stat-label">${label}</div>
     </div>`).join('');
 
   html += `
     <div class="stat-tile wide">
-      <div class="stat-value">${s.bestDay.score}</div>
-      <div class="stat-label">Best day · ${bestDayLabel}</div>
+      <div class="stat-value">${s.currentStreak > 0 ? '🔥 ' : ''}${s.currentStreak}</div>
+      <div class="stat-label">Current success streak · best ${s.bestStreak}</div>
     </div>`;
 
   el.innerHTML = html;

@@ -63,10 +63,22 @@ export function computeStats(ledger = summarizeLedger()){
   const successRate = Math.round((successCount / daysTracked) * 100);
 
   let bestDayScore = -Infinity, bestDayDate = dates[0];
+  let worstDayScore = Infinity, worstDayDate = dates[0];
+  let netTotal = 0;
+  const scores = [];
   for(const d of dates){
-    const score = ledgerState.dailyBase + (byDate[d] || 0);
+    const net = byDate[d] || 0;
+    const score = ledgerState.dailyBase + net;
+    scores.push(score);
+    netTotal += net;
     if(score > bestDayScore){ bestDayScore = score; bestDayDate = d; }
+    if(score < worstDayScore){ worstDayScore = score; worstDayDate = d; }
   }
+  // The median shrugs off one huge day, so it reads as a typical day where the
+  // average above the History graph is pulled toward the best ones.
+  scores.sort((a, b) => a - b);
+  const mid = scores.length >> 1;
+  const medianScore = scores.length % 2 ? scores[mid] : (scores[mid - 1] + scores[mid]) / 2;
 
   const gains = new Map();
   const drains = new Map();
@@ -97,6 +109,8 @@ export function computeStats(ledger = summarizeLedger()){
   return {
     daysTracked, successRate, currentStreak, bestStreak,
     bestDay: { date: bestDayDate, score: bestDayScore },
+    worstDay: { date: worstDayDate, score: worstDayScore },
+    netTotal, medianScore,
     biggestGains, biggestDrains
   };
 }
