@@ -537,9 +537,11 @@ function setLedger({ start, entries = [], completedDays = [], milestones = [], d
   eq(avg.average, 112.5, 'Average includes an earned milestone reward');
 
   const trend = window.computeTrends();
-  eq(trend.avgDailyNet, 12.5, 'Recent pace includes earned milestone rewards');
-  eq(trend.projections.d30Net, 400, '30-day projected net total is arithmetically consistent');
-  eq(trend.projections.d30, 112.5, '30-day projected average is arithmetically consistent');
+  ok(trend.ready && !('projections' in trend) && !('avgDailyNet' in trend), 'Trends carry no forecast numbers');
+  window.renderTrends(window.summarizeLedger());
+  const trendsHtml = window.document.getElementById('trendsBody');
+  ok(!/forecast|projected/i.test(trendsHtml.textContent), 'Trends no longer show a forecast');
+  ok(!!trendsHtml.querySelector('.dow-list'), 'Trends keep the weekday breakdown');
 
   const exportObject = window.buildExport();
   const cleanJson = window.validateBackupObject(JSON.parse(JSON.stringify(exportObject)));
@@ -1140,7 +1142,7 @@ function setLedger({ start, entries = [], completedDays = [], milestones = [], d
   window.document.getElementById('saveTravel').click();
   eq(window.document.getElementById('scoreEl').textContent, '—', 'Open-ended pause hides the baseline score');
   eq(window.parseFullCsvBackup(window.buildFullCsvBackup().text).travelPauses[0].end, null, 'An open-ended pause round-trips through CSV');
-  eq(window.countingDaysBetween(today, window.addDaysToKey(today, 30)), 0, 'An open pause removes future days from projected gains');
+  eq(window.countingDaysBetween(today, window.addDaysToKey(today, 30)), 0, 'An open pause removes future days from the counting days');
   window.openTravel(today);
   window.document.querySelector('[data-action="resume-travel"]').click();
   eq(window.buildSnapshot().data.travelPauses[0].end, d2, 'Resume today leaves yesterday paused');

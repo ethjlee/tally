@@ -91,7 +91,7 @@ Tally remains local-first:
 5. Direct conflicts preserve a local recovery snapshot and require review; independent entries are retained.
 6. The server stores the current encrypted state and ten encrypted prior revisions.
 
-Unknown days, milestone rules, backup reminders, complete JSON/CSV backup and restore, dashed history gaps, statistics, and forecasts remain part of the original Tally client.
+Unknown days, milestone rules, backup reminders, complete JSON/CSV backup and restore, dashed history gaps, and statistics remain part of the original Tally client.
 
 Credit habits always award their configured point value. Their individual streak
 is informational only; automatic milestone rewards remain the configurable way to

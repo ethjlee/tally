@@ -1,4 +1,4 @@
-import { addDaysToKey, calendarDaysInclusive } from "./calendar.js";
+import { calendarDaysInclusive } from "./calendar.js";
 import { countingDaysBetween, countingWindowStart, pauseOn, statsStartKey, todayKey } from "./days.js";
 import { summarizeLedger, trackedDateKeys } from "./scoring.js";
 import { ledgerState } from "../state.js";
@@ -116,7 +116,6 @@ export function computeStats(ledger = summarizeLedger()){
 }
 
 const TREND_EARLY_DAYS = 7;
-const PACE_WINDOW_DAYS = 14; // "current pace" = average net over the latest N tracked days
 
 export function computeTrends(ledger = summarizeLedger()){
   const { byDate, dates, end:today } = ledger;
@@ -128,7 +127,6 @@ export function computeTrends(ledger = summarizeLedger()){
   const dowNames = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
   const dowTotals = Array(7).fill(0);
   const dowCounts = Array(7).fill(0);
-  const observationDays = daysTracked;
   const observationSpanDays = calendarDaysInclusive(statsStartKey(), today);
   for(const date of dates){
     const dow = new Date(date + 'T12:00:00').getDay();
@@ -144,38 +142,8 @@ export function computeTrends(ledger = summarizeLedger()){
     if(worstDow === null || dowAverages[i] < dowAverages[worstDow]) worstDow = i;
   }
 
-  // Pace uses the latest tracked observations so forgotten/unknown dates pause it.
-  const paceDates = dates.slice(-PACE_WINDOW_DAYS);
-  const paceDays = paceDates.length;
-  const paceSum = paceDates.reduce((sum, date) => sum + (byDate[date] || 0), 0);
-  const avgDailyNet = paceDays > 0 ? paceSum / paceDays : 0;
-
-  const allTimeNet = dates.reduce((sum, date) => sum + (byDate[date] || 0), 0);
-  const endOfYearKey = `${today.slice(0, 4)}-12-31`;
-  const daysUntilEndOfYear = Math.max(0, calendarDaysInclusive(today, endOfYearKey) - 1);
-  const observedScoreTotal = dates.reduce((sum, date) => sum + ledgerState.dailyBase + (byDate[date] || 0), 0);
-  const recentPaceScore = ledgerState.dailyBase + avgDailyNet;
-  const futureCountingDays = days => countingDaysBetween(addDaysToKey(today, 1), addDaysToKey(today, days));
-  const monthDays = futureCountingDays(30);
-  const quarterDays = futureCountingDays(90);
-  const yearDays = futureCountingDays(daysUntilEndOfYear);
-  const projectedAverage = futureDays => {
-    const projectedDays = Math.max(0, Number(futureDays) || 0);
-    return (observedScoreTotal + recentPaceScore * projectedDays) / (observationDays + projectedDays);
-  };
-
   return {
-    ready: true, early: daysTracked < TREND_EARLY_DAYS, daysTracked, observationDays, observationSpanDays,
-    dowNames, dowAverages, bestDow, worstDow,
-    avgDailyNet, recentPaceScore, paceDays,
-    projections: {
-      d30: projectedAverage(monthDays),
-      d90: projectedAverage(quarterDays),
-      eoy: projectedAverage(yearDays),
-      d30Net: allTimeNet + avgDailyNet * monthDays,
-      d90Net: allTimeNet + avgDailyNet * quarterDays,
-      eoyNet: allTimeNet + avgDailyNet * yearDays,
-      daysUntilEndOfYear
-    }
+    ready: true, early: daysTracked < TREND_EARLY_DAYS, daysTracked, observationSpanDays,
+    dowNames, dowAverages, bestDow, worstDow
   };
 }

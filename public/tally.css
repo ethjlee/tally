@@ -533,17 +533,6 @@
   .dow-bar.even{ display:none; }
   .dow-value{ width:36px; flex:none; text-align:right; font-size:13px; color:var(--ivory); }
   .dow-empty{ width:36px; flex:none; text-align:right; font-size:12px; color:var(--muted); }
-  .pace-line{ font-size:13px; color:var(--muted); line-height:1.5; margin:16px 0 8px; }
-  .projection-note{ margin:8px 0 0; color:var(--muted); font-size:11px; line-height:1.45; }
-  .forecast-grid{ display:grid; gap:6px; margin-top:8px; }
-  .projection-card{ padding:10px; }
-  .forecast-horizon{ margin-bottom:4px; color:var(--ivory); font-size:13px; font-weight:700; }
-  .projection-total{
-    display:flex; align-items:baseline; justify-content:space-between; gap:10px;
-    margin-top:8px; padding-top:8px; border-top:1px solid var(--line);
-    color:var(--muted); font-size:12px;
-  }
-  .projection-total strong{ font-size:13px; font-weight:700; }
 
   /* ---------- footer ---------- */
   footer{

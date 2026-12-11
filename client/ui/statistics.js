@@ -117,38 +117,8 @@ export function renderTrends(ledger){
       </div>`;
   }).join('');
 
-  const sign = v => v > 0 ? '+' : '';
-  const paceTone = t.recentPaceScore > ledgerState.dailyBase ? 'gain-tone' : t.recentPaceScore < ledgerState.dailyBase ? 'loss-tone' : '';
-  const projectionTone = value => value > ledgerState.dailyBase ? 'gain-tone' : value < ledgerState.dailyBase ? 'loss-tone' : '';
-  const netTone = value => value > 0 ? 'gain-tone' : value < 0 ? 'loss-tone' : '';
-  const formatNet = value => `${sign(value)}${Math.round(value)}`;
-  const p = t.projections;
-
   el.innerHTML = `
     ${t.early ? `<div class="trend-note">Early trend · based on ${t.daysTracked} tracked day${t.daysTracked === 1 ? '' : 's'} across a ${t.observationSpanDays}-day calendar span since your start date. Unknown days are excluded. This will settle as more activity is recorded.</div>` : ''}
     ${summary}
-    <div class="dow-list">${rows}</div>
-    <div class="metric-group-label">Future forecast</div>
-    <div class="pace-line">${t.early ? 'Early forecast' : 'Current forecast'} — your recent pace is <span class="mono ${paceTone}">${t.recentPaceScore.toFixed(1)} points/day</span> (${sign(t.avgDailyNet)}${t.avgDailyNet.toFixed(1)} from baseline) over the last ${t.paceDays} tracked day${t.paceDays === 1 ? '' : 's'}. If that continues, your cumulative daily average is projected to be:</div>
-    <div class="stats-grid forecast-grid">
-      <div class="stat-tile projection-card">
-        <div class="forecast-horizon">In 30 days</div>
-        <div class="stat-value mono ${projectionTone(p.d30)}">${p.d30.toFixed(1)}</div>
-        <div class="stat-label">Projected average</div>
-        <div class="projection-total"><span>Net total</span><strong class="mono ${netTone(p.d30Net)}">${formatNet(p.d30Net)}</strong></div>
-      </div>
-      <div class="stat-tile projection-card">
-        <div class="forecast-horizon">In 90 days</div>
-        <div class="stat-value mono ${projectionTone(p.d90)}">${p.d90.toFixed(1)}</div>
-        <div class="stat-label">Projected average</div>
-        <div class="projection-total"><span>Net total</span><strong class="mono ${netTone(p.d90Net)}">${formatNet(p.d90Net)}</strong></div>
-      </div>
-      <div class="stat-tile wide projection-card">
-        <div class="forecast-horizon">By December 31</div>
-        <div class="stat-value mono ${projectionTone(p.eoy)}">${p.eoy.toFixed(1)}</div>
-        <div class="stat-label">Projected average · ${p.daysUntilEndOfYear === 0 ? 'Today' : `${p.daysUntilEndOfYear} days out`}</div>
-        <div class="projection-total"><span>Net total</span><strong class="mono ${netTone(p.eoyNet)}">${formatNet(p.eoyNet)}</strong></div>
-      </div>
-    </div>
-    <div class="projection-note">Forecast combines your actual tracked-day average with your recent tracked-day pace for future days. Unknown historical days stay excluded; automatic milestone rewards already earned are included like bonus entries.</div>`;
+    <div class="dow-list">${rows}</div>`;
 }

@@ -1,12 +1,12 @@
 "use strict";
 
-const CACHE_NAME = "tally-shell-v25";
+const CACHE_NAME = "tally-shell-v26";
 const PAGE_PATH = "/tally.html";
-const CACHED_PAGE_PATH = "/tally-v25.html";
+const CACHED_PAGE_PATH = "/tally-v26.html";
 const SHELL_ASSETS = [
   CACHED_PAGE_PATH,
   "/tally.css",
-  "/tally-v25.js",
+  "/tally-v26.js",
   "/manifest.webmanifest",
   "/icons/tally.svg",
   "/icons/tally-192.png",
