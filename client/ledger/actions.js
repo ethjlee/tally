@@ -35,7 +35,7 @@ export function logBonus(id){
 }
 
 function setExplicitCompletion(date, shouldComplete){
-  if(!isValidDateKey(date) || date < statsStartKey() || date > todayKey()) return;
+  if(!isValidDateKey(date) || date < statsStartKey() || date > todayKey()) return false;
   const existing = explicitCompletionForDate(date);
   if(shouldComplete && !existing){
     if(!canAddRecord('completedDays', ledgerState.completedDays)) return false;
@@ -54,7 +54,12 @@ export function toggleDayCompletion(date){
   const existing = explicitCompletionForDate(target);
   if(existing){
     const saved = { ...existing };
-    setExplicitCompletion(target, false);
+    // A stale button (the start date moved in another tab) removes nothing,
+    // so there is nothing to report or undo.
+    if(!setExplicitCompletion(target, false)){
+      renderAll();
+      return;
+    }
     showUndoAction(isDayTracked(target) ? `Removed completion mark · ${target}` : `Marked ${target} untracked`, () => {
       if(!explicitCompletionForDate(target)){
         ledgerState.completedDays.push(saved);

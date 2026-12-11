@@ -1259,9 +1259,30 @@ function setLedger({ start, entries = [], completedDays = [], milestones = [], d
   ok(!window.document.querySelector('#dayOverlay [data-action="add-day-entry"]').hidden, 'Days from the start date stay editable');
   window.closeDayActivity();
   window.showLatestHistory();
+
   window.setHistoryRange('all');
   eq(window.document.querySelector('.chart-hit').dataset.date, dayBack(20), 'ALL begins at the first record');
   window.eval('historyRangeDays = 7');
+
+  // Best is judged on the same streaks as the Stats tab: only those since the start date.
+  setLedger({
+    start:dayBack(4),
+    entries:[...[12, 11, 10, 9, 8, 7].map(n => creditOn(n, 0)), ...[3, 2, 1].map(n => creditOn(n, 0))]
+  });
+  window.eval('historyRangeDays = 7; selectedHistoryDate = null; showLatestHistory()');
+  const bestRows = [...byId('streakList').querySelectorAll('.streak-row')].map(row => row.textContent);
+  eq(window.computeStats().bestStreak, 3, 'Stats count the best streak since the start date');
+  ok(bestRows[0].includes('3 days') && bestRows[0].includes('Best'), 'History marks the best streak since the start date as Best');
+  ok(bestRows[1].includes('6 days') && !bestRows[1].includes('Best') && bestRows[1].includes('Before start date'), 'A longer streak before the start date is not marked Best');
+
+  // A stale completion button for a day now before the start date changes nothing and offers no undo.
+  setLedger({ start:dayBack(4) });
+  window.eval(`completedDays = [{ id:'day_stale', date:'${dayBack(3)}', ts:1 }]`);
+  window.eval(`trackingStartDate = '${dayBack(1)}'`);
+  byId('undoToast').classList.remove('show');
+  window.toggleDayCompletion(dayBack(3));
+  eq(window.eval('completedDays.length'), 1, 'A completion mark before the start date stays put');
+  ok(!byId('undoToast').classList.contains('show'), 'No undo is offered when nothing was removed');
 
   const tripStart = window.addDaysToKey(today, -3);
   const beforeTrip = window.addDaysToKey(today, -4);
