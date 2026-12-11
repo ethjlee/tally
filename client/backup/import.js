@@ -1,13 +1,14 @@
-import { backupContentsLabel, closeBackup, setBackupStatus, setCsvButtonsDisabled } from "./controls.js";
+import { backupContentsLabel, closeBackup, pluralCount, setBackupStatus, setPendingCsvBackup } from "./controls.js";
 import { parseFullCsvBackup } from "./csv.js";
 import { mergeConcurrentSnapshots } from "../ledger/merge.js";
 import {
   buildSnapshot,
+  latestIsoTimestamp,
   snapshotFromClean,
-  validIsoTimestamp,
+  snapshotSettings,
   validateBackupObject
 } from "../ledger/snapshot.js";
-import { CLIENT_ID, deviceState, isDeviceClearing, ledgerState, viewState } from "../state.js";
+import { CLIENT_ID, LEDGER_COLLECTIONS, deviceState, isDeviceClearing, ledgerState, viewState } from "../state.js";
 import { applyValidatedState } from "../storage/apply-state.js";
 import { saveRecoverySnapshot } from "../storage/database.js";
 import { SCHEMA_VERSION } from "../../shared/ledger-contract.ts";
@@ -66,6 +67,36 @@ async function commitBackupImport(clean, action){
   if(status) setBackupStatus(status, 'error');
   return !status;
 }
+// The pasted or chosen JSON backup, validated; null (with the reason shown) if unusable.
+function readJsonBackupInput(failurePrefix){
+  const raw = document.getElementById('restoreText').value.trim();
+  setBackupStatus('');
+  if(!raw){
+    setBackupStatus('Choose a backup file or paste backup JSON first.', 'error');
+    return null;
+  }
+  try{
+    return validateBackupObject(JSON.parse(raw), false);
+  }catch(e){
+    setBackupStatus(`${failurePrefix}: ${e.message}`, 'error');
+    return null;
+  }
+}
+// The waiting CSV backup, parsed; null (with the reason shown) if unusable. Restore
+// also discards a CSV that no longer parses; merge leaves it in place.
+function readCsvBackupInput(failurePrefix, discardOnError){
+  if(!viewState.pendingCsvBackupText){
+    setBackupStatus('Choose a complete Tally CSV backup first.', 'error');
+    return null;
+  }
+  try{
+    return parseFullCsvBackup(viewState.pendingCsvBackupText);
+  }catch(e){
+    if(discardOnError) setPendingCsvBackup(null);
+    setBackupStatus(`${failurePrefix}: ${e.message}`, 'error');
+    return null;
+  }
+}
 async function restoreValidatedBackup(clean, formatLabel){
   const label = formatLabel || 'backup';
   const ok = await showConfirm(
@@ -75,36 +106,12 @@ async function restoreValidatedBackup(clean, formatLabel){
   if(ok && await commitBackupImport(clean, 'restore')) closeBackup();
 }
 export async function doRestore(){
-  const raw = document.getElementById('restoreText').value.trim();
-  setBackupStatus('');
-  if(!raw){
-    setBackupStatus('Choose a backup file or paste backup JSON first.', 'error');
-    return;
-  }
-  let clean;
-  try{
-    clean = validateBackupObject(JSON.parse(raw), false);
-  }catch(e){
-    setBackupStatus(`Backup not restored: ${e.message}`, 'error');
-    return;
-  }
-  return restoreValidatedBackup(clean, 'JSON backup');
+  const clean = readJsonBackupInput('Backup not restored');
+  if(clean) return restoreValidatedBackup(clean, 'JSON backup');
 }
 export async function doCsvRestore(){
-  if(!viewState.pendingCsvBackupText){
-    setBackupStatus('Choose a complete Tally CSV backup first.', 'error');
-    return;
-  }
-  let clean;
-  try{
-    clean = parseFullCsvBackup(viewState.pendingCsvBackupText);
-  }catch(e){
-    viewState.pendingCsvBackupText = null;
-    setCsvButtonsDisabled(true);
-    setBackupStatus(`CSV backup not restored: ${e.message}`, 'error');
-    return;
-  }
-  return restoreValidatedBackup(clean, 'CSV backup');
+  const clean = readCsvBackupInput('CSV backup not restored', true);
+  if(clean) return restoreValidatedBackup(clean, 'CSV backup');
 }
 // Merge, rather than replace: union every collection by id. On an id collision the
 // current copy wins, matching the concurrent-merge policy elsewhere — a merge never
@@ -124,40 +131,24 @@ function newImportedCompletedDays(importedDays){
   const dates = new Set(ledgerState.completedDays.map(day => day.date));
   return importedDays.filter(day => !ids.has(day.id) && !dates.has(day.date));
 }
+// Completed days are matched by date as well as id: a day can only be marked once.
 function mergeAddCounts(clean){
-  return {
-    taskSections: countNewById(ledgerState.taskSections, clean.taskSections),
-    habits: countNewById(ledgerState.habits, clean.habits),
-    bonusTasks: countNewById(ledgerState.bonusTasks, clean.bonusTasks),
-    dailyBonuses: countNewById(ledgerState.dailyBonuses, clean.dailyBonuses),
-    milestones: countNewById(ledgerState.milestones, clean.milestones),
-    travelPauses: countNewById(ledgerState.travelPauses, clean.travelPauses),
-    completedDays: newImportedCompletedDays(clean.completedDays).length,
-    entries: countNewById(ledgerState.entries, clean.entries)
-  };
+  return Object.fromEntries(LEDGER_COLLECTIONS.map(key => [key, key === 'completedDays'
+    ? newImportedCompletedDays(clean.completedDays).length
+    : countNewById(ledgerState[key], clean[key])]));
 }
 function mergeImportedState(clean){
-  const laterBackup = [validIsoTimestamp(ledgerState.lastBackupAt), validIsoTimestamp(clean.lastBackupAt)]
-    .filter(Boolean).sort();
   return {
     app:'Tally',
     schemaVersion:SCHEMA_VERSION,
     writerId:CLIENT_ID,
-    data:{
-      taskSections:unionById(ledgerState.taskSections, clean.taskSections),
-      habits:unionById(ledgerState.habits, clean.habits),
-      bonusTasks:unionById(ledgerState.bonusTasks, clean.bonusTasks),
-      dailyBonuses:unionById(ledgerState.dailyBonuses, clean.dailyBonuses),
-      milestones:unionById(ledgerState.milestones, clean.milestones),
-      travelPauses:unionById(ledgerState.travelPauses, clean.travelPauses),
-      completedDays:[...newImportedCompletedDays(clean.completedDays), ...ledgerState.completedDays],
-      entries:unionById(ledgerState.entries, clean.entries)
-    },
+    data:Object.fromEntries(LEDGER_COLLECTIONS.map(key => [key, key === 'completedDays'
+      ? [...newImportedCompletedDays(clean.completedDays), ...ledgerState.completedDays]
+      : unionById(ledgerState[key], clean[key])])),
     // Keep current settings and carry forward the newest backup timestamp.
     settings:{
-      dailyBase: ledgerState.dailyBase, successThreshold: ledgerState.successThreshold, dayStartHour: ledgerState.dayStartHour, trackingStartDate: ledgerState.trackingStartDate,
-      lastBackupAt:laterBackup.length ? laterBackup[laterBackup.length - 1] : null,
-      historyRangeDays: ledgerState.historyRangeDays, backupReminderDays: ledgerState.backupReminderDays, taskSortModes:{ ...ledgerState.taskSortModes }
+      ...snapshotSettings(ledgerState),
+      lastBackupAt:latestIsoTimestamp(ledgerState.lastBackupAt, clean.lastBackupAt)
     }
   };
 }
@@ -168,20 +159,19 @@ async function mergeValidatedBackup(clean, formatLabel){
   }
   const label = formatLabel || 'backup';
   const adds = mergeAddCounts(clean);
-  const total = adds.travelPauses + adds.entries + adds.habits + adds.bonusTasks + adds.dailyBonuses + adds.taskSections + adds.milestones + adds.completedDays;
-  if(total === 0){
+  if(Object.values(adds).every(count => count === 0)){
     setBackupStatus(`Nothing to merge — every item in that ${label} is already in your ledger.`, 'success');
     return;
   }
   const parts = [
     `${adds.travelPauses} travel pauses`,
-    `${adds.entries} logged entr${adds.entries === 1 ? 'y' : 'ies'}`,
-    `${adds.taskSections} topic/bonus section${adds.taskSections === 1 ? '' : 's'}`,
-    `${adds.habits} habit${adds.habits === 1 ? '' : 's'}`,
-    `${adds.bonusTasks} bonus entr${adds.bonusTasks === 1 ? 'y' : 'ies'}`,
-    `${adds.dailyBonuses} automatic daily bonus${adds.dailyBonuses === 1 ? '' : 'es'}`,
-    `${adds.milestones} milestone${adds.milestones === 1 ? '' : 's'}`,
-    `${adds.completedDays} completed day${adds.completedDays === 1 ? '' : 's'}`
+    pluralCount(adds.entries, 'logged entry', 'logged entries'),
+    pluralCount(adds.taskSections, 'topic/bonus section'),
+    pluralCount(adds.habits, 'habit'),
+    pluralCount(adds.bonusTasks, 'bonus entry', 'bonus entries'),
+    pluralCount(adds.dailyBonuses, 'automatic daily bonus', 'automatic daily bonuses'),
+    pluralCount(adds.milestones, 'milestone'),
+    pluralCount(adds.completedDays, 'completed day')
   ];
   const ok = await showConfirm(
     `Merge this ${label} into your current ledger? Adds ${parts.join(', ')}. Existing items and your current settings stay as they are, and a recovery snapshot is kept.`,
@@ -193,32 +183,10 @@ async function mergeValidatedBackup(clean, formatLabel){
   }
 }
 export async function doMergeJson(){
-  const raw = document.getElementById('restoreText').value.trim();
-  setBackupStatus('');
-  if(!raw){
-    setBackupStatus('Choose a backup file or paste backup JSON first.', 'error');
-    return;
-  }
-  let clean;
-  try{
-    clean = validateBackupObject(JSON.parse(raw), false);
-  }catch(e){
-    setBackupStatus(`Backup not merged: ${e.message}`, 'error');
-    return;
-  }
-  return mergeValidatedBackup(clean, 'JSON backup');
+  const clean = readJsonBackupInput('Backup not merged');
+  if(clean) return mergeValidatedBackup(clean, 'JSON backup');
 }
 export async function doMergeCsv(){
-  if(!viewState.pendingCsvBackupText){
-    setBackupStatus('Choose a complete Tally CSV backup first.', 'error');
-    return;
-  }
-  let clean;
-  try{
-    clean = parseFullCsvBackup(viewState.pendingCsvBackupText);
-  }catch(e){
-    setBackupStatus(`CSV backup not merged: ${e.message}`, 'error');
-    return;
-  }
-  return mergeValidatedBackup(clean, 'CSV backup');
+  const clean = readCsvBackupInput('CSV backup not merged', false);
+  if(clean) return mergeValidatedBackup(clean, 'CSV backup');
 }

@@ -25,6 +25,16 @@ const FULL_CSV_V4_HEADERS = [
 ];
 const FULL_CSV_V5_HEADERS = [...FULL_CSV_V4_HEADERS, 'section_id'];
 const FULL_CSV_HEADERS = [...FULL_CSV_V5_HEADERS, 'habit_sort_mode'];
+// Each header layout and the format version that introduced it. Versions 6–8
+// share the current layout, so their meta row names the exact version.
+const FULL_CSV_LAYOUTS = [
+  [FULL_CSV_HEADERS, 6],
+  [FULL_CSV_V5_HEADERS, 5],
+  [FULL_CSV_V4_HEADERS, 4],
+  [FULL_CSV_V3_HEADERS, 3],
+  [FULL_CSV_V2_HEADERS, 2],
+  [FULL_CSV_V1_HEADERS, 1]
+];
 function fullCsvRow(values){
   return FULL_CSV_HEADERS.map(header => values[header] == null ? '' : values[header]);
 }
@@ -214,20 +224,11 @@ export function parseFullCsvBackup(raw){
   if(rows.length < 3) throw new Error('The CSV backup is missing required rows.');
   const matchesHeaders = headers =>
     rows[0].length === headers.length && headers.every((header, index) => rows[0][index] === header);
-  const headers = matchesHeaders(FULL_CSV_HEADERS)
-    ? FULL_CSV_HEADERS
-    : (matchesHeaders(FULL_CSV_V5_HEADERS)
-      ? FULL_CSV_V5_HEADERS
-      : (matchesHeaders(FULL_CSV_V4_HEADERS)
-        ? FULL_CSV_V4_HEADERS
-        : (matchesHeaders(FULL_CSV_V3_HEADERS)
-          ? FULL_CSV_V3_HEADERS
-          : (matchesHeaders(FULL_CSV_V2_HEADERS)
-            ? FULL_CSV_V2_HEADERS
-            : (matchesHeaders(FULL_CSV_V1_HEADERS) ? FULL_CSV_V1_HEADERS : null)))));
-  if(!headers){
+  const layout = FULL_CSV_LAYOUTS.find(([headers]) => matchesHeaders(headers));
+  if(!layout){
     throw new Error('This is not a recognized Tally CSV backup.');
   }
+  const [headers, layoutVersion] = layout;
   const records = rows.slice(1).map((values, index) => {
     const rowNumber = index + 2;
     if(values.every(value => value === '')) throw new Error(`Row ${rowNumber} is blank.`);
@@ -246,14 +247,11 @@ export function parseFullCsvBackup(raw){
   assertCsvFields(meta.values, ['format_version','record_type','revision','writer_id','exported_at'], meta.rowNumber, headers);
   const expectedVersion = headers === FULL_CSV_HEADERS
     ? (['6','7'].includes(meta.values.format_version) ? meta.values.format_version : FULL_CSV_BACKUP_VERSION)
-    : (headers === FULL_CSV_V5_HEADERS
-      ? '5'
-      : (headers === FULL_CSV_V4_HEADERS
-        ? '4'
-        : (headers === FULL_CSV_V3_HEADERS ? '3' : (headers === FULL_CSV_V2_HEADERS ? '2' : '1'))));
+    : String(layoutVersion);
   if(meta.values.format_version !== expectedVersion){
     throw new Error(`CSV backup version ${meta.values.format_version || '(missing)'} is not supported.`);
   }
+  const formatVersion = Number(expectedVersion);
   const exportedAt = validIsoTimestamp(meta.values.exported_at);
   if(!exportedAt) throw new Error('The CSV backup has an invalid export date.');
   if(meta.values.writer_id && !SAFE_ID.test(meta.values.writer_id)) throw new Error('The CSV backup has an invalid writer ID.');
@@ -284,98 +282,94 @@ export function parseFullCsvBackup(raw){
   const restoredEntries = [];
   for(const record of records){
     const value = record.values;
+    const row = record.rowNumber;
+    const name = (field = 'name_json') => csvBackupName(value[field], row);
+    const integer = (field, label, min, max) => csvBackupInteger(value[field], `Row ${row} ${label}`, min, max);
+    const unsupported = () => new Error(`Row ${row} has an unsupported record type.`);
+    const allowFields = allowed => assertCsvFields(value, ['record_type', ...allowed], row, headers);
     if(value.record_type === 'meta' || value.record_type === 'settings') continue;
     if(value.record_type === 'task_section'){
-      if(headers !== FULL_CSV_HEADERS && headers !== FULL_CSV_V5_HEADERS) throw new Error(`Row ${record.rowNumber} has an unsupported record type.`);
-      assertCsvFields(value, ['record_type','id','name_json','type','manual_order'], record.rowNumber, headers);
+      if(formatVersion < 5) throw unsupported();
+      allowFields(['id','name_json','type','manual_order']);
       restoredTaskSections.push({
         id:value.id,
-        name:csvBackupName(value.name_json, record.rowNumber),
+        name:name(),
         kind:value.type,
-        order:csvBackupInteger(value.manual_order, `Row ${record.rowNumber} manual order`, 0, MAX_MANUAL_ORDER)
+        order:integer('manual_order', 'manual order', 0, MAX_MANUAL_ORDER)
       });
     }else if(value.record_type === 'habit'){
-      assertCsvFields(value, ['record_type','id','name_json','type','points','streak','last_date','manual_order','section_id'], record.rowNumber, headers);
+      allowFields(['id','name_json','type','points','streak','last_date','manual_order','section_id']);
       const habit = {
         id:value.id,
-        name:csvBackupName(value.name_json, record.rowNumber),
+        name:name(),
         type:value.type,
-        points:csvBackupInteger(value.points, `Row ${record.rowNumber} points`, 1, 999),
-        streak:csvBackupInteger(value.streak, `Row ${record.rowNumber} streak`, 0, 100000),
+        points:integer('points', 'points', 1, 999),
+        streak:integer('streak', 'streak', 0, 100000),
         lastDate:value.last_date || null
       };
-      if(headers === FULL_CSV_HEADERS || headers === FULL_CSV_V5_HEADERS || headers === FULL_CSV_V4_HEADERS){
-        habit.order = csvBackupInteger(value.manual_order, `Row ${record.rowNumber} manual order`, 0, MAX_MANUAL_ORDER);
-      }
-      if(headers === FULL_CSV_HEADERS || headers === FULL_CSV_V5_HEADERS) habit.sectionId = value.section_id || null;
+      if(formatVersion >= 4) habit.order = integer('manual_order', 'manual order', 0, MAX_MANUAL_ORDER);
+      if(formatVersion >= 5) habit.sectionId = value.section_id || null;
       habits.push(habit);
     }else if(value.record_type === 'bonus'){
-      assertCsvFields(value, ['record_type','id','name_json','points','manual_order','section_id'], record.rowNumber, headers);
+      allowFields(['id','name_json','points','manual_order','section_id']);
       const bonus = {
         id:value.id,
-        name:csvBackupName(value.name_json, record.rowNumber),
-        points:csvBackupInteger(value.points, `Row ${record.rowNumber} points`, 1, 999)
+        name:name(),
+        points:integer('points', 'points', 1, 999)
       };
-      if(headers === FULL_CSV_HEADERS || headers === FULL_CSV_V5_HEADERS || headers === FULL_CSV_V4_HEADERS){
-        bonus.order = csvBackupInteger(value.manual_order, `Row ${record.rowNumber} manual order`, 0, MAX_MANUAL_ORDER);
-      }
-      if(headers === FULL_CSV_HEADERS || headers === FULL_CSV_V5_HEADERS) bonus.sectionId = value.section_id || null;
+      if(formatVersion >= 4) bonus.order = integer('manual_order', 'manual order', 0, MAX_MANUAL_ORDER);
+      if(formatVersion >= 5) bonus.sectionId = value.section_id || null;
       bonusTasks.push(bonus);
     }else if(value.record_type === 'entry'){
-      assertCsvFields(value, [
-        'record_type','id','name_json','type','points','ledger_date',
-        'timestamp_ms','habit_id','bonus_id'
-      ], record.rowNumber, headers);
+      allowFields(['id','name_json','type','points','ledger_date','timestamp_ms','habit_id','bonus_id']);
       const entry = {
         id:value.id,
-        name:csvBackupName(value.name_json, record.rowNumber),
+        name:name(),
         type:value.type,
-        points:csvBackupInteger(value.points, `Row ${record.rowNumber} points`, -9999, 9999),
+        points:integer('points', 'points', -9999, 9999),
         date:value.ledger_date,
-        ts:csvBackupInteger(value.timestamp_ms, `Row ${record.rowNumber} timestamp`, 0, 8640000000000000)
+        ts:integer('timestamp_ms', 'timestamp', 0, 8640000000000000)
       };
       if(value.habit_id) entry.habitId = value.habit_id;
       if(value.bonus_id) entry.bonusId = value.bonus_id;
       restoredEntries.push(entry);
-    }else if(value.record_type === 'travel_pause' && expectedVersion === '8'){
-      assertCsvFields(value, ['record_type','id','ledger_date','last_date'], record.rowNumber, headers);
+    }else if(value.record_type === 'travel_pause' && formatVersion >= 8){
+      allowFields(['id','ledger_date','last_date']);
       restoredPauses.push({ id:value.id, start:value.ledger_date, end:value.last_date || null });
     }else if(value.record_type === 'daily_bonus'){
-      if(Number(expectedVersion) < 7) throw new Error(`Row ${record.rowNumber} has an unsupported record type.`);
-      assertCsvFields(value, ['record_type','id','name_json','points','description_json'], record.rowNumber, headers);
+      if(formatVersion < 7) throw unsupported();
+      allowFields(['id','name_json','points','description_json']);
       restoredDailyBonuses.push({
         id:value.id,
-        name:csvBackupName(value.name_json, record.rowNumber),
-        points:csvBackupInteger(value.points, `Row ${record.rowNumber} points`, 1, 9999),
-        description:csvBackupName(value.description_json, record.rowNumber)
+        name:name(),
+        points:integer('points', 'points', 1, 9999),
+        description:name('description_json')
       });
     }else if(value.record_type === 'milestone'){
-      if(headers === FULL_CSV_V1_HEADERS) throw new Error(`Row ${record.rowNumber} has an unsupported record type.`);
-      assertCsvFields(value, [
-        'record_type','id','name_json','points','threshold_days','description_json'
-      ], record.rowNumber, headers);
+      if(formatVersion < 2) throw unsupported();
+      allowFields(['id','name_json','points','threshold_days','description_json']);
       restoredMilestones.push({
         id:value.id,
-        name:csvBackupName(value.name_json, record.rowNumber),
-        days:csvBackupInteger(value.threshold_days, `Row ${record.rowNumber} successful day`, 1, 100000),
-        points:csvBackupInteger(value.points, `Row ${record.rowNumber} points`, 1, 9999),
-        description:csvBackupName(value.description_json, record.rowNumber)
+        name:name(),
+        days:integer('threshold_days', 'successful day', 1, 100000),
+        points:integer('points', 'points', 1, 9999),
+        description:name('description_json')
       });
     }else if(value.record_type === 'completed_day'){
-      if(headers === FULL_CSV_V1_HEADERS) throw new Error(`Row ${record.rowNumber} has an unsupported record type.`);
-      assertCsvFields(value, ['record_type','id','ledger_date','timestamp_ms'], record.rowNumber, headers);
+      if(formatVersion < 2) throw unsupported();
+      allowFields(['id','ledger_date','timestamp_ms']);
       restoredCompletedDays.push({
         id:value.id,
         date:value.ledger_date,
-        ts:csvBackupInteger(value.timestamp_ms, `Row ${record.rowNumber} timestamp`, 0, 8640000000000000)
+        ts:integer('timestamp_ms', 'timestamp', 0, 8640000000000000)
       });
     }else{
-      throw new Error(`Row ${record.rowNumber} has an unsupported record type.`);
+      throw unsupported();
     }
   }
   return validateBackupObject({
     app:'Tally',
-    schemaVersion:Number(expectedVersion),
+    schemaVersion:formatVersion,
     revision,
     writerId:meta.values.writer_id || null,
     exportedAt,
@@ -398,15 +392,15 @@ export function parseFullCsvBackup(raw){
       lastBackupAt:settings.last_backup_at || null,
       // Version 1/2 CSV files predate this column. Default legacy imports to Off
       // rather than unexpectedly enabling reminders that the file could not express.
-      backupReminderDays:headers === FULL_CSV_HEADERS || headers === FULL_CSV_V5_HEADERS || headers === FULL_CSV_V4_HEADERS || headers === FULL_CSV_V3_HEADERS
+      backupReminderDays:formatVersion >= 3
         ? csvBackupInteger(settings.backup_reminder_days, 'Backup reminder cadence', 0, 366)
         : 0,
-      taskSortModes:headers === FULL_CSV_HEADERS
+      taskSortModes:formatVersion >= 6
         ? {
             habit:settings.habit_sort_mode,
             bonus:settings.bonus_sort_mode
           }
-        : (headers === FULL_CSV_V5_HEADERS || headers === FULL_CSV_V4_HEADERS
+        : (formatVersion >= 4
           ? {
             good:settings.good_sort_mode,
             bad:settings.bad_sort_mode,

@@ -8,7 +8,7 @@ import {
   exportToFiles,
   openBackup,
   setBackupStatus,
-  setCsvButtonsDisabled,
+  setPendingCsvBackup,
   shareBackup
 } from "./backup/controls.js";
 import { parseFullCsvBackup } from "./backup/csv.js";
@@ -266,8 +266,7 @@ document.getElementById('restoreFileInput').addEventListener('change', async eve
 document.getElementById('csvRestoreFileInput').addEventListener('change', async event => {
   const input = event.currentTarget;
   const file = input.files?.[0];
-  viewState.pendingCsvBackupText = null;
-  setCsvButtonsDisabled(true);
+  setPendingCsvBackup(null);
   if(!file) return;
   if(file.size > MAX_BACKUP_BYTES){
     setBackupStatus('That CSV file is too large to be a Tally backup.', 'error');
@@ -278,8 +277,7 @@ document.getElementById('csvRestoreFileInput').addEventListener('change', async 
     const text = await file.text();
     if(input.files?.[0] !== file) return;
     const clean = parseFullCsvBackup(text);
-    viewState.pendingCsvBackupText = text;
-    setCsvButtonsDisabled(false);
+    setPendingCsvBackup(text);
     setBackupStatus(`CSV ready to restore ${backupContentsLabel(clean)}.`, 'success');
   }catch(e){
     if(input.files?.[0] !== file) return;

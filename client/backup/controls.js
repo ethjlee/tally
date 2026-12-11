@@ -63,20 +63,28 @@ export function dismissReminder(){
   updateBackupReminder();
 }
 
+// "1 habit", "2 habits".
+export function pluralCount(count, singular, plural = `${singular}s`){
+  return `${count} ${count === 1 ? singular : plural}`;
+}
+// One phrase per collection, in the order the summaries below list them.
+function collectionCountPhrases(source, completedDayNoun){
+  const count = key => source[key].length;
+  return [
+    `${count('travelPauses')} travel pauses`,
+    pluralCount(count('taskSections'), 'topic/bonus section'),
+    pluralCount(count('habits'), 'habit'),
+    pluralCount(count('bonusTasks'), 'bonus entry', 'bonus entries'),
+    pluralCount(count('dailyBonuses'), 'automatic daily bonus', 'automatic daily bonuses'),
+    pluralCount(count('milestones'), 'milestone'),
+    pluralCount(count('completedDays'), completedDayNoun),
+    pluralCount(count('entries'), 'logged entry', 'logged entries')
+  ];
+}
 // Shared "what's currently stored" summary, used by the Reset preview and echoed in
 // the destructive-action confirmations so nothing is cleared blind.
 export function ledgerCountsSentence(){
-  const parts = [
-    `${ledgerState.travelPauses.length} travel pauses`,
-    `${ledgerState.taskSections.length} topic/bonus section${ledgerState.taskSections.length === 1 ? '' : 's'}`,
-    `${ledgerState.habits.length} habit${ledgerState.habits.length === 1 ? '' : 's'}`,
-    `${ledgerState.bonusTasks.length} bonus entr${ledgerState.bonusTasks.length === 1 ? 'y' : 'ies'}`,
-    `${ledgerState.dailyBonuses.length} automatic daily bonus${ledgerState.dailyBonuses.length === 1 ? '' : 'es'}`,
-    `${ledgerState.milestones.length} milestone${ledgerState.milestones.length === 1 ? '' : 's'}`,
-    `${ledgerState.completedDays.length} completed-day mark${ledgerState.completedDays.length === 1 ? '' : 's'}`,
-    `${ledgerState.entries.length} logged entr${ledgerState.entries.length === 1 ? 'y' : 'ies'}`
-  ];
-  return parts.join(', ');
+  return collectionCountPhrases(ledgerState, 'completed-day mark').join(', ');
 }
 export function renderResetPreview(){
   const el = document.getElementById('resetPreviewEl');
@@ -87,32 +95,37 @@ export function renderResetPreview(){
   }
   el.innerHTML = `<strong>This device currently holds</strong><br>${ledgerCountsSentence()}. Clearing can't be undone from inside the app — save a backup first if you're unsure.`;
 }
-export function setCsvButtonsDisabled(disabled){
-  const restore = document.getElementById('restoreCsvBtn');
-  const merge = document.getElementById('mergeCsvBtn');
-  if(restore) restore.disabled = disabled;
-  if(merge) merge.disabled = disabled;
+function setCsvButtonsDisabled(disabled){
+  for(const id of ['restoreCsvBtn', 'mergeCsvBtn']){
+    const button = document.getElementById(id);
+    if(button) button.disabled = disabled;
+  }
+}
+// Holds a parsed-and-accepted CSV backup until Restore or Merge uses it; the CSV
+// buttons are only enabled while one is waiting. Pass null to discard it.
+export function setPendingCsvBackup(text){
+  viewState.pendingCsvBackupText = text;
+  setCsvButtonsDisabled(text === null);
 }
 export function openBackup(){
   document.getElementById('backupText').value = JSON.stringify(buildExport(), null, 2);
   document.getElementById('restoreText').value = '';
   document.getElementById('restoreFileInput').value = '';
   document.getElementById('csvRestoreFileInput').value = '';
-  setCsvButtonsDisabled(true);
-  viewState.pendingCsvBackupText = null;
+  setPendingCsvBackup(null);
   setBackupStatus('');
   renderBackupDate();
   document.getElementById('shareBackupBtn').style.display = navigator.share ? '' : 'none';
   openDialog('backupOverlay', 'backupText');
 }
-function backupFilename(){
-  return `tally-backup-${todayKey()}-${new Date().toTimeString().slice(0,5).replace(':','')}.json`;
+function backupFilename(extension){
+  return `tally-backup-${todayKey()}-${new Date().toTimeString().slice(0,5).replace(':','')}.${extension}`;
 }
 function backupFile(){
   const data = buildExport();
   const text = JSON.stringify(data, null, 2);
   return {
-    file:new File([text], backupFilename(), { type:'application/json' }),
+    file:new File([text], backupFilename('json'), { type:'application/json' }),
     exportedAt:data.exportedAt
   };
 }
@@ -122,7 +135,8 @@ export function setBackupStatus(message, tone){
   el.className = `status-message${tone ? ` ${tone}` : ''}`;
 }
 export function backupContentsLabel(clean){
-  return `${clean.travelPauses.length} travel pauses, ${clean.taskSections.length} topic/bonus section${clean.taskSections.length === 1 ? '' : 's'}, ${clean.habits.length} habit${clean.habits.length === 1 ? '' : 's'}, ${clean.bonusTasks.length} bonus entr${clean.bonusTasks.length === 1 ? 'y' : 'ies'}, ${clean.dailyBonuses.length} automatic daily bonus${clean.dailyBonuses.length === 1 ? '' : 'es'}, ${clean.milestones.length} milestone${clean.milestones.length === 1 ? '' : 's'}, ${clean.completedDays.length} completed day${clean.completedDays.length === 1 ? '' : 's'}, and ${clean.entries.length} logged entr${clean.entries.length === 1 ? 'y' : 'ies'}`;
+  const phrases = collectionCountPhrases(clean, 'completed day');
+  return `${phrases.slice(0, -1).join(', ')}, and ${phrases[phrases.length - 1]}`;
 }
 function triggerFileDownload(file){
   const url = URL.createObjectURL(file);
@@ -138,8 +152,7 @@ export function downloadBackup(){
   const payload = backupFile();
   triggerFileDownload(payload.file);
   markBackupCompleted(payload.exportedAt);
-  const file = payload.file;
-  setBackupStatus(`Saved ${file.name}.`, 'success');
+  setBackupStatus(`Saved ${payload.file.name}.`, 'success');
 }
 export async function shareBackup(){
   const payload = backupFile();
@@ -180,13 +193,10 @@ export async function exportToFiles(){
   markBackupCompleted(payload.exportedAt);
   setBackupStatus(`Saved ${file.name} to your device's downloads.`, 'success');
 }
-function csvBackupFilename(){
-  return `tally-backup-${todayKey()}-${new Date().toTimeString().slice(0,5).replace(':','')}.csv`;
-}
 function csvBackupFile(){
   const payload = buildFullCsvBackup();
   return {
-    file:new File([payload.text], csvBackupFilename(), { type:'text/csv;charset=utf-8' }),
+    file:new File([payload.text], backupFilename('csv'), { type:'text/csv;charset=utf-8' }),
     exportedAt:payload.exportedAt
   };
 }
@@ -209,6 +219,5 @@ export function closeBackup(){
   closeDialog('backupOverlay');
   setBackupStatus('');
   document.getElementById('csvRestoreFileInput').value = '';
-  viewState.pendingCsvBackupText = null;
-  setCsvButtonsDisabled(true);
+  setPendingCsvBackup(null);
 }

@@ -22,6 +22,7 @@ export function averageScoreWindow(dayCount, byDate, end = todayKey(), dates = t
   return { average:total / tracked.length, tracked:tracked.length, calendarDays };
 }
 
+// Not called by the app; the client regression tests read daily totals through it.
 function dailyTotalsByDate(end = todayKey()){
   return summarizeLedger(end).byDate;
 }
