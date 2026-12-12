@@ -925,6 +925,16 @@ function setLedger({ start, entries = [], completedDays = [], milestones = [], d
   ok(window.backupContentsLabel(countedCollections(1)).startsWith('1 travel pause, '), 'Backup summaries use the singular for one travel pause');
   ok(window.backupContentsLabel(countedCollections(2)).startsWith('2 travel pauses, '), 'Backup summaries use the plural for several travel pauses');
 
+  // Declining leaves everything in place; the prompt names every collection it clears.
+  const ledgerBeforeDeclinedClear = JSON.stringify(window.buildSnapshot().data);
+  const declinedClear = window.clearLedgerData();
+  const clearPrompt = window.document.getElementById('confirmMessage').textContent;
+  ok(['travel pauses', 'habit topics', 'bonus sections', 'habits', 'bonus entries', 'automatic daily bonuses', 'milestones', 'completed-day marks', 'logged history']
+    .every(part => clearPrompt.includes(part)), 'Clear ledger prompt names every collection it removes', clearPrompt);
+  window.resolveConfirm(false);
+  await declinedClear;
+  eq(JSON.stringify(window.buildSnapshot().data), ledgerBeforeDeclinedClear, 'Declining the clear ledger prompt keeps the ledger');
+
   const dailyRuleId = window.eval('dailyBonuses[0].id');
   window.openDailyBonusModal(dailyRuleId);
   window.document.getElementById('dailyBonusPoints').value = '95';

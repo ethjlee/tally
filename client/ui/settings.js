@@ -93,7 +93,7 @@ export function saveSettings(){
 
 export async function clearLedgerData(){
   if(deviceState.unreadableLocalState) return persistData();
-  const ok = await showConfirm(`Clear all habits, bonus entries, automatic daily bonuses, milestones, completed-day marks, and logged history? You'll lose ${ledgerCountsSentence()}. Your scoring settings will stay unchanged.`, 'Clear ledger');
+  const ok = await showConfirm(`Clear all travel pauses, habit topics, bonus sections, habits, bonus entries, automatic daily bonuses, milestones, completed-day marks, and logged history? You'll lose ${ledgerCountsSentence()}. Your scoring settings will stay unchanged.`, 'Clear ledger');
   if(ok){
     if(!await saveRecoverySnapshot('before-clear-ledger', buildSnapshot())){
       showSaveWarning();
