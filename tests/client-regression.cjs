@@ -902,6 +902,24 @@ function setLedger({ start, entries = [], completedDays = [], milestones = [], d
   eq(window.deriveDailyBonusEntries().filter(entry => entry.date === d2).length, 0, 'Undoing a debit deletion withdraws the reward again');
   window.deleteEntry(debitIds[1], false);
 
+  // Credits saved before habit ids existed count toward a habit by exact name.
+  const savedHabitsForLegacyUndo = window.eval('JSON.stringify({ habits, entries })');
+  window.eval(`
+    habits = [{id:'legacy_habit',name:'Stretch',type:'good',points:5,streak:0,lastDate:null,order:0,sectionId:null}];
+    entries = [
+      {id:'legacy_credit_1',date:addDaysToKey(todayKey(), -1),name:'Stretch',type:'good',points:5,ts:1},
+      {id:'legacy_credit_2',date:todayKey(),name:'Stretch',type:'good',points:5,ts:2}
+    ];
+    recomputeHabitStreak(habits[0]);
+  `);
+  const legacyStreak = window.eval('habits[0].streak');
+  eq(legacyStreak, 2, 'Legacy credits without a habit id build the name-matched habit streak');
+  window.deleteEntry('legacy_credit_1', true);
+  eq(window.eval('habits[0].streak'), 1, 'Deleting a legacy credit rebuilds the name-matched habit streak');
+  window.undoFromToast();
+  eq(window.eval('habits[0].streak'), legacyStreak, 'Undoing a legacy credit deletion restores the name-matched habit streak');
+  window.eval(`(() => { const saved = JSON.parse(${JSON.stringify(savedHabitsForLegacyUndo)}); habits = saved.habits; entries = saved.entries; })()`);
+
   const dailyRuleId = window.eval('dailyBonuses[0].id');
   window.openDailyBonusModal(dailyRuleId);
   window.document.getElementById('dailyBonusPoints').value = '95';

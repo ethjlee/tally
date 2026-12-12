@@ -3,7 +3,7 @@ import { isValidDateKey } from "../../shared/ledger-contract.ts";
 import { statsStartKey, timestampForLedgerDate, todayKey } from "../ledger/days.js";
 import { uid } from "../ledger/id.js";
 import { editableEntryFields, mergeChangedFields } from "../ledger/merge.js";
-import { recomputeHabitStreak } from "../ledger/streaks.js";
+import { linkedGoodHabit, recomputeHabitStreak } from "../ledger/streaks.js";
 import { ledgerState, viewState } from "../state.js";
 import { persistData } from "../storage/persistence.js";
 import { renderDayActivity } from "./day.js";
@@ -65,13 +65,6 @@ export function closeEntryModal(){
   closeDialog('entryOverlay');
   editingEntry = null;
   entryModalMode = 'edit';
-}
-
-function linkedGoodHabit(entry){
-  if(!entry || entry.type !== 'good') return null;
-  if(entry.habitId) return ledgerState.habits.find(h => h.id === entry.habitId && h.type === 'good') || null;
-  const matches = ledgerState.habits.filter(h => h.type === 'good' && h.name === entry.name);
-  return matches.length === 1 ? matches[0] : null;
 }
 
 export function saveEditedEntry(){

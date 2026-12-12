@@ -2,7 +2,7 @@ import { isValidDateKey } from "../../shared/ledger-contract.ts";
 import { statsStartKey, timestampForLedgerDate, todayKey } from "./days.js";
 import { uid } from "./id.js";
 import { completedDayId, explicitCompletionForDate, isDayTracked } from "./scoring.js";
-import { recomputeHabitStreak } from "./streaks.js";
+import { linkedGoodHabit, recomputeHabitStreak } from "./streaks.js";
 import { ledgerState } from "../state.js";
 import { persistData } from "../storage/persistence.js";
 import { renderAll } from "../ui/render.js";
@@ -81,19 +81,8 @@ export function deleteEntry(entryId, offerUndo){
   if(!entry) return;
   ledgerState.entries = ledgerState.entries.filter(e => e.id !== entryId);
 
-  if(entry.type === 'good'){
-    // Only fall back to name-matching for genuinely legacy entries that never had a
-    // habitId at all. If habitId IS set but doesn't match anything, that habit was
-    // deleted — guessing by name risks silently attributing it to an unrelated habit
-    // that happens to share the same name.
-    const legacyMatches = entry.habitId
-      ? []
-      : ledgerState.habits.filter(h => h.type === 'good' && h.name === entry.name);
-    const habit = entry.habitId
-      ? ledgerState.habits.find(h => h.id === entry.habitId && h.type === 'good')
-      : (legacyMatches.length === 1 ? legacyMatches[0] : null);
-    if(habit) recomputeHabitStreak(habit);
-  }
+  const habit = linkedGoodHabit(entry);
+  if(habit) recomputeHabitStreak(habit);
 
   persistData();
   renderAll(true);
@@ -101,10 +90,9 @@ export function deleteEntry(entryId, offerUndo){
     showUndoAction(`Removed · ${entry.name}`, () => {
       if(ledgerState.entries.some(item => item.id === entry.id)) return;
       ledgerState.entries.push(entry);
-      if(entry.type === 'good'){
-        const habit = entry.habitId ? ledgerState.habits.find(h => h.id === entry.habitId && h.type === 'good') : null;
-        if(habit) recomputeHabitStreak(habit);
-      }
+      // Undo rebuilds the same streak the deletion rebuilt.
+      const restoredHabit = linkedGoodHabit(entry);
+      if(restoredHabit) recomputeHabitStreak(restoredHabit);
       persistData();
       renderAll(true);
     });
