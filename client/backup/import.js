@@ -83,9 +83,9 @@ function readJsonBackupInput(failurePrefix){
     return null;
   }
 }
-// The waiting CSV backup, parsed; null (with the reason shown) if unusable. Restore
-// also discards a CSV that no longer parses; merge leaves it in place.
-function readCsvBackupInput(failurePrefix, discardOnError){
+// The waiting CSV backup, parsed; null (with the reason shown) if unusable. A CSV
+// that no longer parses is discarded, so the file has to be chosen again.
+function readCsvBackupInput(failurePrefix){
   if(!viewState.pendingCsvBackupText){
     setBackupStatus('Choose a complete Tally CSV backup first.', 'error');
     return null;
@@ -93,7 +93,7 @@ function readCsvBackupInput(failurePrefix, discardOnError){
   try{
     return parseFullCsvBackup(viewState.pendingCsvBackupText);
   }catch(e){
-    if(discardOnError) setPendingCsvBackup(null);
+    setPendingCsvBackup(null);
     setBackupStatus(`${failurePrefix}: ${e.message}`, 'error');
     return null;
   }
@@ -111,7 +111,7 @@ export async function doRestore(){
   if(clean) return restoreValidatedBackup(clean, 'JSON backup');
 }
 export async function doCsvRestore(){
-  const clean = readCsvBackupInput('CSV backup not restored', true);
+  const clean = readCsvBackupInput('CSV backup not restored');
   if(clean) return restoreValidatedBackup(clean, 'CSV backup');
 }
 // Merge, rather than replace: union every collection by id. On an id collision the
@@ -188,6 +188,6 @@ export async function doMergeJson(){
   if(clean) return mergeValidatedBackup(clean, 'JSON backup');
 }
 export async function doMergeCsv(){
-  const clean = readCsvBackupInput('CSV backup not merged', false);
+  const clean = readCsvBackupInput('CSV backup not merged');
   if(clean) return mergeValidatedBackup(clean, 'CSV backup');
 }

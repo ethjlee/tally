@@ -935,6 +935,19 @@ function setLedger({ start, entries = [], completedDays = [], milestones = [], d
   await declinedClear;
   eq(JSON.stringify(window.buildSnapshot().data), ledgerBeforeDeclinedClear, 'Declining the clear ledger prompt keeps the ledger');
 
+  // A waiting CSV that no longer parses is discarded by both Restore and Merge.
+  for(const action of ['doCsvRestore', 'doMergeCsv']){
+    window.openBackup();
+    window.pendingCsvBackupText = 'not,a,backup';
+    window.document.getElementById('restoreCsvBtn').disabled = false;
+    window.document.getElementById('mergeCsvBtn').disabled = false;
+    await window[action]();
+    eq(window.pendingCsvBackupText, null, `${action} discards a CSV backup that no longer parses`);
+    ok(window.document.getElementById('restoreCsvBtn').disabled && window.document.getElementById('mergeCsvBtn').disabled,
+      `${action} disables the CSV buttons after discarding an unreadable CSV`);
+    window.closeBackup();
+  }
+
   const dailyRuleId = window.eval('dailyBonuses[0].id');
   window.openDailyBonusModal(dailyRuleId);
   window.document.getElementById('dailyBonusPoints').value = '95';
