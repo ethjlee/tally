@@ -920,6 +920,11 @@ function setLedger({ start, entries = [], completedDays = [], milestones = [], d
   eq(window.eval('habits[0].streak'), legacyStreak, 'Undoing a legacy credit deletion restores the name-matched habit streak');
   window.eval(`(() => { const saved = JSON.parse(${JSON.stringify(savedHabitsForLegacyUndo)}); habits = saved.habits; entries = saved.entries; })()`);
 
+  const countedCollections = count => Object.fromEntries(window.eval('LEDGER_COLLECTIONS')
+    .map(key => [key, Array.from({ length:key === 'travelPauses' ? count : 0 }, (_, i) => ({ id:`count_${i}` }))]));
+  ok(window.backupContentsLabel(countedCollections(1)).startsWith('1 travel pause, '), 'Backup summaries use the singular for one travel pause');
+  ok(window.backupContentsLabel(countedCollections(2)).startsWith('2 travel pauses, '), 'Backup summaries use the plural for several travel pauses');
+
   const dailyRuleId = window.eval('dailyBonuses[0].id');
   window.openDailyBonusModal(dailyRuleId);
   window.document.getElementById('dailyBonusPoints').value = '95';

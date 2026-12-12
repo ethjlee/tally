@@ -68,7 +68,7 @@ export function dismissReminder(){
 function collectionCountPhrases(source, completedDayNoun){
   const count = key => source[key].length;
   return [
-    `${count('travelPauses')} travel pauses`,
+    pluralCount(count('travelPauses'), 'travel pause'),
     pluralCount(count('taskSections'), 'topic/bonus section'),
     pluralCount(count('habits'), 'habit'),
     pluralCount(count('bonusTasks'), 'bonus entry', 'bonus entries'),

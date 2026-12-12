@@ -165,7 +165,7 @@ async function mergeValidatedBackup(clean, formatLabel){
     return;
   }
   const parts = [
-    `${adds.travelPauses} travel pauses`,
+    pluralCount(adds.travelPauses, 'travel pause'),
     pluralCount(adds.entries, 'logged entry', 'logged entries'),
     pluralCount(adds.taskSections, 'topic/bonus section'),
     pluralCount(adds.habits, 'habit'),
